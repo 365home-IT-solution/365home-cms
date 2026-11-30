@@ -77,10 +77,12 @@ class SePayOrderApiTest extends TestCase
         $link = SePayPaymentLink::query()->where('ref_code', $code)->firstOrFail();
 
         $res->assertJsonPath('order.payment_provider', 'sepay')
-            ->assertJsonPath('order.qr_code', null)
             ->assertJsonPath('order.sepay.amount', 300000)
             ->assertJsonPath('order.sepay.payment_code', 'DH' . $link->code)
             ->assertJsonPath('order.sepay.bank.account_number', '0011001234567');
+        // Giống PayOS: qr_code là chuỗi QR VietQR (EMV) của yêu cầu đang chờ — FE cũ vẽ QR từ đây không cần sửa.
+        $this->assertStringStartsWith('000201', (string) $res->json('order.qr_code'));
+        $this->assertStringContainsString('DH' . $link->code, (string) $res->json('order.qr_code'));
         $this->assertStringContainsString('amount=300000', $res->json('order.sepay.qr_url'));
         $this->assertSame(route('sepay.checkout', ['code' => $link->code]), $res->json('order.sepay.checkout_url'));
         $this->assertMatchesRegularExpression('/^DH\d{8}$/', $res->json('order.sepay.payment_code'));

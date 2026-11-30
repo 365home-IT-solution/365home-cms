@@ -242,12 +242,16 @@ class SePayService
         $account = $link?->account ?: $account;
         $data = $link ? $this->payloadFor($link, $account) + ['checkout_url' => route('sepay.checkout', ['code' => $link->code])] : null;
 
-        return match ($account->provider) {
+        $fields = match ($account->provider) {
             PartnerSePayAccount::PROVIDER_PAY2S => ['payment_provider' => 'pay2s', 'sepay' => null, 'pay2s' => $data],
             // Đối tác tự xác nhận: app hiện QR/nội dung chuyển khoản như SePay và báo khách "chờ chủ nhà xác nhận".
             PartnerSePayAccount::PROVIDER_MANUAL => ['payment_provider' => 'manual', 'sepay' => null, 'manual' => $data],
             default => ['payment_provider' => 'sepay', 'sepay' => $data],
         };
+
+        // Giống PayOS: `qr_code` là chuỗi QR của yêu cầu đang chờ (các nơi gộp trường này vào phản hồi đơn đặt sau khoá qr_code của đơn nên giá trị này được dùng).
+        // Không có yêu cầu chờ → không thêm khoá, giữ nguyên qr_code của đơn.
+        return $link ? $fields + ['qr_code' => $this->qrCodeFor($link, $account)] : $fields;
     }
 
     public function usesSePay(Order $order): bool
@@ -326,6 +330,17 @@ class SePayService
             && ($account->bank_bin === '970415' || in_array(strtoupper((string) $account->bank_code), ['CTG', 'ICB'], true));
 
         return $needsSevqr ? 'SEVQR ' . $paymentCode : $paymentCode;
+    }
+
+    /**
+     * Chuỗi QR VietQR (EMV) của yêu cầu thanh toán — cùng dạng PayOS trả ở `qrCode`, để app/web vẽ QR từ `qr_code` như khi dùng PayOS.
+     * Null khi tài khoản chưa có mã BIN ngân hàng (không dựng được chuỗi).
+     */
+    public function qrCodeFor(SePayPaymentLink $link, PartnerSePayAccount $account): ?string
+    {
+        $bin = (string) $account->bank_bin;
+
+        return $bin !== '' ? \App\Support\VietQrPayload::build($bin, (string) $account->account_number, (int) $link->amount, $this->transferContent($account, $link->paymentCode())) : null;
     }
 
     public function qrUrl(PartnerSePayAccount $account, int $amount, string $paymentCode): string

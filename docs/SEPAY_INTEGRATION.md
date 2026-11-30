@@ -68,7 +68,7 @@ Một số ngân hàng (BIDV, OCB, MSB, KienLongBank, VPBank hộ kinh doanh...)
 ## 5. Dữ liệu thanh toán cho app / web
 
 - Phản hồi đơn (`POST/GET /api/guest/orders`, `POST /api/orders`) có thêm `order.payment_provider` (`sepay` | `payos`) và `order.sepay` (số tiền, nội dung, ngân hàng, `qr_url`, `expires_at`, `checkout_url`; null với PayOS). `order.qr_code` (chuỗi QR của PayOS) là `null` khi đơn dùng SePay — app dùng `order.sepay.qr_url`.
-- `GET /api/public/sepay/orders/{order_code}/payment`: yêu cầu thanh toán đang chờ mới nhất của đơn (cọc, phần còn lại hoặc phát sinh).
+- `GET /api/public/sepay/orders/{order_code}/payment`: yêu cầu thanh toán đang chờ mới nhất của đơn (cọc, phần còn lại hoặc phát sinh). Không còn yêu cầu chờ nhưng đã có yêu cầu đã trả → 200 với `data.status = "paid"` (app chuyển sang màn thành công); chưa từng có yêu cầu nào hoặc yêu cầu đã hết hạn/huỷ → 404.
 - `GET /api/public/sepay/payments/{code}`: một yêu cầu theo mã 8 số; app hỏi lại định kỳ (3–5 giây) cho tới khi `status = paid`, hoặc dùng realtime/FCM có sẵn của đơn.
 
 Trường trả về: `amount`, `payment_code` (nội dung chuyển khoản), `qr_url` (ảnh QR), `bank{code,bin,account_number,account_holder}`, `expires_at`, `status` (`pending` / `paid` / `cancelled`), `order_status`.
