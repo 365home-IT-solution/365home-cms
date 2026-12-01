@@ -22,7 +22,15 @@ class SePayPaymentController extends Controller
             ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()))
             ->latest('id')->first();
 
-        abort_unless($link, 404, 'Đơn chưa có yêu cầu thanh toán SePay đang chờ.');
+        if (! $link) {
+            // Khách vừa chuyển khoản xong: yêu cầu đã chuyển sang "paid" nên không còn yêu cầu chờ. App hay hỏi lại đúng lúc này —
+            // trả yêu cầu đã trả mới nhất (status = paid, kèm order_status) thay vì 404 để app chuyển sang màn thành công, không ghi lỗi.
+            $paid = SePayPaymentLink::query()->where('order_id', $order->id)->where('status', SePayPaymentLink::PAID)->latest('id')->first();
+
+            abort_unless($paid, 404, 'Đơn chưa có yêu cầu thanh toán SePay đang chờ.');
+
+            return response()->json(['data' => $sePay->payloadFor($paid) + ['order_status' => $order->status]]);
+        }
 
         $sePay->pull($link);
 

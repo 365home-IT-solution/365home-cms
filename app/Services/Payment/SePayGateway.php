@@ -48,8 +48,8 @@ class SePayGateway extends PayOsGateway
 
         return [
             'checkoutUrl' => route('sepay.checkout', ['code' => $link->code]),
-            // PayOS trả chuỗi QR (EMV); SePay dùng ảnh QR nên để null — app dùng sepay.qr_url hoặc mở checkoutUrl.
-            'qrCode' => null,
+            // Giống PayOS: chuỗi QR VietQR (EMV) để mọi nơi lưu vào qr_code / remaining_qr_code / extra_charge_qr_code và app vẽ QR như cũ.
+            'qrCode' => $this->sePay->qrCodeFor($link, $this->account),
             // Trả đúng mã luồng đặt phòng đã truyền vào (như PayOS) để nơi gọi lưu vào remaining_payos_code... ; mã khách chuyển khoản là $link->code (ngắn).
             'orderCode' => (int) $link->ref_code,
             'amount' => (int) $link->amount,

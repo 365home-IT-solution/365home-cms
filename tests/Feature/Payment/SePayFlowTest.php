@@ -335,7 +335,8 @@ class SePayFlowTest extends TestCase
 
         $this->hook($link, 1000000, 700000090)->assertOk();
         $this->getJson(route('api.sepay.payments.show', ['code' => $link->code]))->assertJsonPath('data.status', 'paid')->assertJsonPath('data.order_status', 'paid');
-        $this->getJson(route('api.sepay.orders.payment', ['code' => $order->order_code]))->assertStatus(404);
+        // Đã trả xong: không còn yêu cầu chờ nhưng app vẫn hỏi lại → trả yêu cầu đã trả (status = paid) thay vì 404.
+        $this->getJson(route('api.sepay.orders.payment', ['code' => $order->order_code]))->assertOk()->assertJsonPath('data.status', 'paid')->assertJsonPath('data.order_status', 'paid');
     }
 
     // ── Lệnh giả lập để thử ở local ─────────────────────────────────────────
