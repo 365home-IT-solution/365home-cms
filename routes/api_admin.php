@@ -219,6 +219,9 @@ Route::middleware(['auth:sanctum', 'admin.api'])->prefix('admin')->name('api.adm
     Route::post('payment-collections/{id}/cancel', [\App\Http\Controllers\Api\Admin\PaymentCollectionController::class, 'cancel'])->whereNumber('id')->name('payment-collections.cancel');
     Route::get('sepay-transactions', [\App\Http\Controllers\Api\Admin\SePayTransactionController::class, 'index'])->name('sepay-transactions.index');
     Route::get('sepay-transactions/{transaction}', [\App\Http\Controllers\Api\Admin\SePayTransactionController::class, 'show'])->whereNumber('transaction')->name('sepay-transactions.show');
+    // Khách ghi sai nội dung chuyển khoản (giao dịch "Bị từ chối" chưa gắn đơn): xem các yêu cầu có thể gán, rồi gán để xác nhận đơn. Chỉ Super Admin.
+    Route::get('sepay-transactions/{transaction}/candidates', [\App\Http\Controllers\Api\Admin\SePayTransactionController::class, 'candidates'])->whereNumber('transaction')->name('sepay-transactions.candidates');
+    Route::post('sepay-transactions/{transaction}/assign', [\App\Http\Controllers\Api\Admin\SePayTransactionController::class, 'assign'])->whereNumber('transaction')->middleware('throttle:20,1')->name('sepay-transactions.assign');
     // Ký quỹ đối tác: số dư, sổ bút toán, nạp qua QR, đề xuất trừ (đồng ý / khiếu nại / chốt) — xem PartnerEscrowController.
     Route::prefix('partners/{partner}/escrow')->name('partners.escrow.')->controller(\App\Http\Controllers\Api\Admin\PartnerEscrowController::class)->group(function () {
         Route::get('/', 'show')->name('show');

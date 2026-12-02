@@ -125,6 +125,12 @@ class ManagePay2SSettings extends SettingsPage
                         ->helperText(fn () => 'Trạng thái: ' . self::sourceLabel('api_token') . '. Lấy ở my.pay2s.vn → Tích hợp Web/App (token từ SecretKey). Lưu rồi bấm "Kiểm tra kết nối API Pay2S" ở đầu trang.'),
                 ]),
 
+            Forms\Components\Section::make('Khách ghi sai nội dung chuyển khoản')
+                ->description('Khách chuyển đúng tài khoản, đúng số tiền nhưng nội dung không có mã thanh toán (DH…) thì hệ thống không biết tiền của đơn nào. Giao dịch luôn được ghi lại ở "Giao dịch SePay / Pay2S" (Bị từ chối, kèm các đơn cùng số tiền) để Super Admin bấm "Gán vào đơn". Bật công tắc dưới đây để hệ thống TỰ xác nhận khi chỉ có đúng MỘT yêu cầu thanh toán đang chờ cùng tài khoản, cùng số tiền, tạo trước lúc tiền về và chưa quá hạn. Có từ hai yêu cầu trở lên thì không tự xác nhận (tránh nhầm đơn).')
+                ->schema([
+                    Forms\Components\Toggle::make('auto_match_amount')->label('Tự xác nhận theo số tiền khi nội dung không có mã')->columnSpanFull(),
+                ]),
+
             Forms\Components\Section::make('Partner API — đối tác tự liên kết ngân hàng')
                 ->description('Khoá để đối tác tự liên kết ngân hàng với Pay2S ngay trên web/app của mình (Hosted Link — OTP nhập trên trang Pay2S, hệ thống không chạm OTP). Cả 4 ô lấy ở merchant.pay2s.vn → Bankhub → Thiết lập (KHÁC API Token ở mục trên, lấy ở my.pay2s.vn). Trước khi dùng, ở đó cần: bật "Cho phép tạo liên kết ngân hàng", lưu địa chỉ HTTPS của web/app vào danh sách return URL, và chọn ngân hàng hiển thị trên Hosted Link. Khoá nhập ở đây được ưu tiên hơn .env; để trống ô khoá = giữ nguyên khoá hiện tại.')
                 ->schema([
@@ -149,6 +155,7 @@ class ManagePay2SSettings extends SettingsPage
         $data['partner_secret_key'] = null;
         $data['platform_webhook_token'] = null;
         $data['default_gateway'] = Pay2SConfig::gateway();
+        $data['auto_match_amount'] = Pay2SConfig::autoMatchByAmount();
 
         return $data;
     }

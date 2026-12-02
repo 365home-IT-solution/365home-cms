@@ -721,8 +721,12 @@ class OrderController extends Controller
             return response()->json(['message' => 'Số tiền thanh toán không đủ tối thiểu.'], 422);
         }
 
-        $itemName    = $order->items->first()?->name ?? 'Đặt phòng';
-        $checkoutUrl = $this->buildPayOSLink($order, $itemName, $request->input('return_url'), $request->input('cancel_url'));
+        $itemName = $order->items->first()?->name ?? 'Đặt phòng';
+
+        // Chuyển khoản (SePay/Pay2S): còn mã đang chờ, còn hạn, đúng số tiền thì dùng lại — không huỷ mã cũ khi khách vào lại trang, vì tiền họ vừa chuyển có thể đang về.
+        $checkoutUrl = app(\App\Services\Payment\SePayService::class)->reusablePendingLink($order) && $order->checkout_url
+            ? $order->checkout_url
+            : $this->buildPayOSLink($order, $itemName, $request->input('return_url'), $request->input('cancel_url'));
 
         if (! $checkoutUrl) {
             return response()->json(['message' => 'Không thể tạo link thanh toán. Vui lòng thử lại sau.'], 500);

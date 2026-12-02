@@ -8,7 +8,9 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Modules\Payment\Entities\Order;
 use Modules\Payment\Entities\PartnerSePayAccount;
+use Modules\Payment\Entities\SePayPaymentLink;
 use Modules\Payment\Entities\SePayTransaction;
+use App\Services\Payment\SePayService;
 
 // Nhật ký giao dịch SePay / Pay2S qua API — cùng dữ liệu, bộ lọc và nhãn trạng thái với CMS → "Giao dịch SePay / Pay2S" (chỉ đọc, chỉ Super Admin).
 // Giao dịch "rejected" là tiền ĐÃ VÀO tài khoản đối tác nhưng đơn chưa được xác nhận (sai số tiền, chuyển trùng, đơn hết hạn...) — cần đối soát / hoàn tiền thủ công.
@@ -74,6 +76,43 @@ class SePayTransactionController extends Controller
         return response()->json(['data' => $this->present($tx, $orderCode) + ['payload' => $tx->payload]]);
     }
 
+    // GET /sepay-transactions/{id}/candidates — các yêu cầu thanh toán có thể gán cho giao dịch "Bị từ chối" chưa gắn đơn (khách ghi sai nội dung):
+    // đang chờ, còn hạn, cùng tài khoản nhận và số tiền. Rỗng = không gán được (đơn đã hết hạn/huỷ thì xác nhận thủ công ở màn sửa đơn).
+    public function candidates(Request $request, int $transaction): JsonResponse
+    {
+        $this->authorizeSuperAdmin($request);
+        $tx = SePayTransaction::query()->with('account.partner')->findOrFail($transaction);
+
+        return response()->json(['data' => app(SePayService::class)->assignableLinks($tx)->map(fn (SePayPaymentLink $link) => [
+            'link_id' => $link->id,
+            'payment_code' => $link->paymentCode(),
+            'amount' => (int) $link->amount,
+            'expires_at' => $link->expires_at?->toIso8601String(),
+            'order_id' => $link->order_id,
+            'order_code' => $link->order?->order_code !== null ? (string) $link->order->order_code : null,
+            'buyer_name' => $link->order?->buyer_name,
+        ])->values()]);
+    }
+
+    // POST /sepay-transactions/{id}/assign {link_id} — gán giao dịch vào yêu cầu thanh toán và xác nhận đơn (như khi tiền về đúng mã). Không hợp lệ → 422, giao dịch giữ nguyên.
+    public function assign(Request $request, int $transaction): JsonResponse
+    {
+        $this->authorizeSuperAdmin($request);
+        $input = $request->validate(['link_id' => ['required', 'integer']]);
+        $tx = SePayTransaction::query()->with('account.partner')->findOrFail($transaction);
+        $link = SePayPaymentLink::query()->findOrFail($input['link_id']);
+
+        $result = app(SePayService::class)->assignTransaction($tx, $link, $request->user()?->email);
+
+        if ($result['status'] !== 'processed') {
+            return response()->json(['message' => $result['reason'] ?? 'Không gán được giao dịch.'], 422);
+        }
+
+        $tx = $tx->fresh()->load('account.partner');
+
+        return response()->json(['message' => 'Đã gán giao dịch và xác nhận đơn.', 'data' => $this->present($tx, (string) $result['order']?->order_code)]);
+    }
+
     private function present(SePayTransaction $tx, ?string $orderCode): array
     {
         return [
@@ -91,6 +130,8 @@ class SePayTransactionController extends Controller
             'status' => $tx->status,
             'status_label' => self::STATUS[$tx->status] ?? $tx->status,
             'failure_reason' => $tx->failure_reason,
+            // Cách khớp với đơn: null = theo mã trong nội dung; 'amount_time' = tự khớp theo số tiền + thời gian; 'manual' = admin gán tay.
+            'match' => $tx->payload['match'] ?? null,
             'created_at' => $tx->created_at?->toIso8601String(),
         ];
     }

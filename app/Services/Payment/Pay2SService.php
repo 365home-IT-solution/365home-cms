@@ -239,7 +239,9 @@ class Pay2SService
                 continue;
             }
 
-            $at = isset($tx['transaction_date']) ? Carbon::parse($tx['transaction_date']) : null;
+            // API Pay2S trả giờ giao dịch theo UTC (lệch đúng 7 tiếng so với giờ ứng dụng): đọc sai múi giờ khiến mọi giao dịch trông cũ hơn 7 tiếng nên lệnh
+            // sepay:sync --hours=6 bỏ qua hết, chỉ lần kéo 24 giờ (khi app mở trang thanh toán) mới xử lý được.
+            $at = isset($tx['transaction_date']) ? $this->sePay->incomingTime(['source' => 'pay2s_api', 'transaction_date' => $tx['transaction_date']]) : null;
 
             if ($at && $at->lt($since)) {
                 continue;
@@ -252,8 +254,11 @@ class Pay2SService
                 'code' => null, 'content' => (string) ($tx['description'] ?? ''),
             ];
 
-            // Giao dịch không có mã thanh toán của hệ thống là tiền không liên quan (không ghi vào nhật ký đối soát).
-            if ($this->sePay->extractCode($payload) === null && ! app(PlatformCollectionService::class)->detect(Str::upper($payload['content']), true, [$payload['accountNumber']])) {
+            // Giao dịch không có mã thanh toán của hệ thống là tiền không liên quan (không ghi vào nhật ký đối soát) — TRỪ khi có yêu cầu thanh toán cùng tài khoản,
+            // cùng số tiền (khách ghi sai nội dung): giao dịch đó phải được ghi lại để tự khớp / admin gán tay, không bỏ qua im lặng.
+            if ($this->sePay->extractCode($payload) === null
+                && ! app(PlatformCollectionService::class)->detect(Str::upper($payload['content']), true, [$payload['accountNumber']])
+                && ! $this->sePay->hasAmountCandidates($payload, ['source' => 'pay2s_api'] + $tx)) {
                 continue;
             }
 
