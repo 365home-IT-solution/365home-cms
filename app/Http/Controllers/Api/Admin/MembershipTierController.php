@@ -153,6 +153,7 @@ class MembershipTierController extends Controller
             'auto_issue_coupon_type'        => $data['auto_issue_coupon_type'] ?? 'fixed',
             'auto_issue_coupon_value'       => $data['auto_issue_coupon_value'] ?? 0,
             'auto_issue_coupon_value_max'   => $data['auto_issue_coupon_value_max'] ?? null,
+            'auto_issue_coupon_min_order_value' => $data['auto_issue_coupon_min_order_value'] ?? null,
             'auto_issue_coupon_days'        => $data['auto_issue_coupon_days'] ?? 7,
             'auto_issue_coupon_usage_limit' => $data['auto_issue_coupon_usage_limit'] ?? null,
             'auto_issue_notify_title'       => $data['auto_issue_notify_title'] ?? null,
@@ -193,7 +194,7 @@ class MembershipTierController extends Controller
             'welcome_coupon_prefix', 'welcome_coupon_type', 'welcome_coupon_value',
             'welcome_coupon_days', 'welcome_coupon_usage_limit', 'is_active',
             'auto_issue_enabled', 'auto_issue_interval_days', 'auto_issue_coupon_type',
-            'auto_issue_coupon_value', 'auto_issue_coupon_value_max', 'auto_issue_coupon_days',
+            'auto_issue_coupon_value', 'auto_issue_coupon_value_max', 'auto_issue_coupon_min_order_value', 'auto_issue_coupon_days',
             'auto_issue_coupon_usage_limit', 'auto_issue_notify_title', 'auto_issue_notify_body',
             'auto_issue_notify_url', 'checkin_reminder_enabled', 'checkin_reminder_times',
         ])->toArray());
@@ -332,6 +333,9 @@ class MembershipTierController extends Controller
             'auto_issue_coupon_type'        => 'nullable|in:percentage,fixed',
             'auto_issue_coupon_value'       => 'nullable|numeric|min:0',
             'auto_issue_coupon_value_max'   => 'nullable|numeric|min:0|gte:auto_issue_coupon_value',
+            // Đơn tối thiểu để áp mã thưởng điểm danh — chỉ gán cho mã cấp sau khi lưu, mã đã phát
+            // trước đó giữ nguyên. Bỏ trống/0 = không giới hạn.
+            'auto_issue_coupon_min_order_value' => 'nullable|numeric|min:0',
             'auto_issue_coupon_days'        => 'nullable|integer|min:1',
             'auto_issue_coupon_usage_limit' => 'nullable|integer|min:1',
             'auto_issue_notify_title'       => 'nullable|string|max:255',
@@ -405,6 +409,7 @@ class MembershipTierController extends Controller
             'auto_issue_coupon_type'        => $tier->auto_issue_coupon_type,
             'auto_issue_coupon_value'       => $tier->auto_issue_coupon_value,
             'auto_issue_coupon_value_max'   => $tier->auto_issue_coupon_value_max,
+            'auto_issue_coupon_min_order_value' => $tier->auto_issue_coupon_min_order_value,
             'auto_issue_coupon_days'        => $tier->auto_issue_coupon_days,
             'auto_issue_coupon_usage_limit' => $tier->auto_issue_coupon_usage_limit,
             'auto_issue_notify_title'       => $tier->auto_issue_notify_title,

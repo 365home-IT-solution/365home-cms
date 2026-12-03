@@ -521,6 +521,32 @@ const LOYALTY_DISCOUNT_ENABLED = 0;
     }
 
     /**
+     * Mã đã áp nhưng đơn giờ không còn đạt đơn tối thiểu (khách bỏ bớt / đổi khung giờ sau khi áp
+     * mã) — applyCoupon() chỉ kiểm tra lúc áp, nên phải kiểm tra lại trước khi tạo đơn, cùng cách
+     * tính với applyCoupon() (tổng giá các slot mã áp dụng được). Null = ổn.
+     */
+    protected function appliedCouponMinOrderMessage(): ?string
+    {
+        foreach ($this->appliedCoupons as $coupon) {
+            if (! $coupon instanceof Coupon || ! $coupon->min_order_value) {
+                continue;
+            }
+
+            $applicableAmount = collect($this->getApplicableSlots($coupon))->sum('price');
+
+            if ($applicableAmount < (float) $coupon->min_order_value) {
+                return sprintf(
+                    'Mã "%s" yêu cầu đơn hàng tối thiểu %s VNĐ. Vui lòng gỡ mã hoặc chọn thêm để tiếp tục.',
+                    $coupon->code,
+                    number_format((float) $coupon->min_order_value, 0, ',', '.')
+                );
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Lấy các slot áp dụng được coupon
      */
     protected function getApplicableSlots($coupon)
@@ -1438,6 +1464,11 @@ public function confirmBooking()
     }
 
     if ($message = $this->blockedAppliedCouponMessage()) {
+        $this->bookingConfirmError = $message;
+        return;
+    }
+
+    if ($message = $this->appliedCouponMinOrderMessage()) {
         $this->bookingConfirmError = $message;
         return;
     }

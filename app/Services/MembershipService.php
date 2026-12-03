@@ -500,6 +500,8 @@ class MembershipService
             'type'               => $tier->auto_issue_coupon_type ?: 'fixed',
             'value'              => $this->rollAutoIssueCouponValue($tier),
             'apply_type'         => 'all_rooms',
+            // Chỉ gán cho mã điểm danh cấp từ lúc lưu cấu hình — mã đã phát trước đó giữ nguyên.
+            'min_order_value'    => $tier->auto_issue_coupon_min_order_value > 0 ? $tier->auto_issue_coupon_min_order_value : null,
             'usage_limit'        => $tier->auto_issue_coupon_usage_limit,
             'used_count'         => 0,
             'start_at'           => now(),

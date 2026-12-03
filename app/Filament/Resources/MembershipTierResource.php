@@ -186,12 +186,23 @@ class MembershipTierResource extends Resource
                         ->visible(fn (Get $get) => $get('auto_issue_enabled')),
                 ]),
 
-                TextInput::make('auto_issue_coupon_usage_limit')
-                    ->label('Số lần sử dụng')
-                    ->numeric()
-                    ->minValue(1)
-                    ->placeholder('Không giới hạn')
-                    ->visible(fn (Get $get) => $get('auto_issue_enabled')),
+                Grid::make(2)->schema([
+                    TextInput::make('auto_issue_coupon_min_order_value')
+                        ->label('Đơn hàng tối thiểu (VNĐ)')
+                        ->numeric()
+                        ->minValue(0)
+                        ->suffix('VNĐ')
+                        ->placeholder('Không giới hạn')
+                        ->helperText('Giá trị đơn tối thiểu để áp mã thưởng điểm danh. Chỉ áp cho mã cấp sau khi lưu — mã điểm danh khách đã nhận trước đó giữ nguyên.')
+                        ->visible(fn (Get $get) => $get('auto_issue_enabled')),
+
+                    TextInput::make('auto_issue_coupon_usage_limit')
+                        ->label('Số lần sử dụng')
+                        ->numeric()
+                        ->minValue(1)
+                        ->placeholder('Không giới hạn')
+                        ->visible(fn (Get $get) => $get('auto_issue_enabled')),
+                ]),
 
                 TextInput::make('auto_issue_notify_title')
                     ->label('Tiêu đề thông báo')
