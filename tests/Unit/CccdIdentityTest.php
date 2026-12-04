@@ -72,6 +72,30 @@ class CccdIdentityTest extends TestCase
         $this->assertNull(CccdIdentity::ageError($child, isBooker: false, on: Carbon::parse('2027-01-01')));
     }
 
+    public function test_custom_min_age_raises_the_bar_to_18(): void
+    {
+        Carbon::setTestNow('2026-12-04');
+
+        $age17 = $this->qr(['dob' => '05/12/2009']); // 17 tuổi 364 ngày → đủ 18 vào 05/12/2027
+        $age18 = $this->qr(['dob' => '04/12/2008']); // đúng 18 tuổi hôm nay
+
+        // Mốc chung 16: 17 tuổi vẫn qua.
+        $this->assertNull(CccdIdentity::ageError($age17, isBooker: false));
+
+        // Đối tác bật "Qua đêm ≥ 18 tuổi": 17 tuổi bị chặn, đúng 18 tuổi qua — cả người đặt lẫn người đi cùng.
+        $this->assertStringContainsString('chưa đủ 18 tuổi', (string) CccdIdentity::ageError($age17, isBooker: true, minAge: CccdIdentity::ADULT_AGE));
+        $this->assertStringContainsString('chưa đủ 18 tuổi', (string) CccdIdentity::ageError($age17, isBooker: false, who: 'Người đi cùng #2', minAge: CccdIdentity::ADULT_AGE));
+        $this->assertNull(CccdIdentity::ageError($age18, isBooker: true, minAge: CccdIdentity::ADULT_AGE));
+        $this->assertNull(CccdIdentity::ageError($age18, isBooker: false, minAge: CccdIdentity::ADULT_AGE));
+
+        // Tuổi tính tại ngày nhận phòng: 17 tuổi hôm nay nhưng đủ 18 trước ngày nhận phòng → qua.
+        $this->assertNull(CccdIdentity::ageError($age17, isBooker: false, on: Carbon::parse('2027-12-05'), minAge: CccdIdentity::ADULT_AGE));
+        $this->assertNotNull(CccdIdentity::ageError($age17, isBooker: false, on: Carbon::parse('2027-12-04'), minAge: CccdIdentity::ADULT_AGE));
+
+        // Không đọc được ngày sinh thì vẫn chặn.
+        $this->assertNotNull(CccdIdentity::ageError($this->qr(['dob' => 'bad']), isBooker: false, minAge: CccdIdentity::ADULT_AGE));
+    }
+
     public function test_same_person_detection(): void
     {
         $a = $this->qr();

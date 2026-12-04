@@ -227,6 +227,15 @@ class OrderController extends Controller
                     ];
                 }
 
+                // Đối tác bật "Qua đêm ≥ 18 tuổi" (365home, Về Nhà StayCation, Pinus...): khách mới thêm vào đơn qua đêm cũng phải đủ 18 tuổi.
+                if ($ageError = CccdIntakeService::adultOvernightError($order->partner_id, $newGuestRows, CccdIntakeService::checkinDateFromItems($order->items))) {
+                    foreach ($newGuestRows as $row) {
+                        app(CccdIntakeService::class)->deleteImages([$row['front'], $row['back'], $row['qr'] ?? null]);
+                    }
+
+                    return $ageError->render();
+                }
+
                 foreach ($newGuestRows as $row) {
                     $order->guestCccds()->create([
                         'guest_index' => $row['guest_index'],

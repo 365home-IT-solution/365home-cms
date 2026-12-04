@@ -214,7 +214,9 @@ trait HandlesCccdQrScan
 
     /**
      * Điều kiện tuổi cho 1 slot: dưới 16 tuổi → lỗi, cho cả người đặt (mọi loại khung) lẫn người
-     * đi cùng (chỉ thu khi có qua đêm). Tính tuổi tại ngày nhận phòng (chưa chọn → hôm nay).
+     * đi cùng (chỉ thu khi có qua đêm). Đối tác bật "Qua đêm ≥ 18 tuổi" (365home, Về Nhà StayCation,
+     * Pinus...) thì khung giờ qua đêm nâng mốc lên 18 cho cả người đặt lẫn người đi cùng.
+     * Tính tuổi tại ngày nhận phòng (chưa chọn → hôm nay).
      */
     protected function cccdAgeError(?array $data, string $slot): ?string
     {
@@ -223,6 +225,7 @@ trait HandlesCccdQrScan
             isBooker: $slot === 'main',
             on: $this->cccdCheckinDate(),
             who: $this->cccdSlotLabel($slot),
+            minAge: CccdIdentity::minAgeFor($this->product?->partner_id, $this->hasOvernightSlotSelected()),
         );
     }
 

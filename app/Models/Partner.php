@@ -108,6 +108,7 @@ class Partner extends Model implements HasMedia
     // Cờ chỉ dùng cho trang đặt phòng trên website — không bao giờ xuất ra JSON/API.
     protected $hidden = [
         'cccd_two_sides',
+        'adult_only_overnight',
     ];
 
     protected $casts = [
@@ -140,6 +141,8 @@ class Partner extends Model implements HasMedia
         'payos_self_setup_enabled' => 'boolean',
         // Super Admin bật thì đặt phòng trên web phải tải CCCD 2 mặt (không nằm trong $fillable — chỉ bật/tắt ở danh sách Đối tác).
         'cccd_two_sides' => 'boolean',
+        // Super Admin bật thì khung giờ qua đêm của đối tác này chỉ nhận khách chính + khách đi cùng đủ 18 tuổi (xem CccdIdentity::requiresAdultOvernight()).
+        'adult_only_overnight' => 'boolean',
     ];
 
     public function registerMediaCollections(): void

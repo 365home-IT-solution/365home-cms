@@ -280,6 +280,20 @@ class BookingController extends Controller
             }
         }
 
+        // Đối tác bật "Qua đêm ≥ 18 tuổi" (365home, Về Nhà StayCation, Pinus...): đơn có khung giờ qua đêm thì khách chính
+        // (CCCD trong hồ sơ) và mọi người đi cùng đều phải đủ 18 tuổi tại ngày nhận phòng. Kiểm tra TRƯỚC khi lưu người đi cùng
+        // vào hồ sơ — chỉ ảnh vừa upload trong request này bị xoá, người đi cùng đã có sẵn trong hồ sơ giữ nguyên.
+        if ($hasOvernight && $ageError = CccdIntakeService::adultOvernightError(
+            $room->partner_id,
+            $guestCccdRows,
+            CccdIntakeService::checkinDateFromItems($itemsData),
+            is_array($customer->cccd_data) ? $customer->cccd_data : [],
+        )) {
+            $this->cleanupNewCompanionUploads($newCompanionUploads);
+
+            return $ageError->render();
+        }
+
         // Lưu ngay các CCCD người đi cùng vừa upload vào hồ sơ (customer_companions) — độc lập
         // với việc đơn có tạo thành công hay không, để lần đặt sau tái sử dụng được luôn, không
         // bắt khách quét QR lại nếu đơn này bị conflict slot phải thử lại phòng khác.

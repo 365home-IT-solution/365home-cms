@@ -153,6 +153,19 @@ class OrderExtraBookingService
             }
         }
 
+        // Đối tác của phòng đặt thêm bật "Qua đêm ≥ 18 tuổi" (365home, Về Nhà StayCation, Pinus...): phần đặt thêm có khung giờ
+        // qua đêm thì khách chính của đơn và các khách mới thêm đều phải đủ 18 tuổi.
+        if ($isAddingOvernight && $ageError = CccdIntakeService::adultOvernightError(
+            $roomAdditionRoom->partner_id,
+            $guestCccdRows,
+            null,
+            is_array($order->cccd_data) && $order->cccd_data ? $order->cccd_data : null,
+        )) {
+            $this->cleanupGuestUploads($guestCccdRows);
+
+            return ['error' => $ageError->getMessage()];
+        }
+
         $oldServicesTotal = (int) $order->services()->sum('subtotal');
 
         $addedServices       = [];

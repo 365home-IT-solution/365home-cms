@@ -303,11 +303,17 @@ class CreateOrder extends CreateRecord
         }
 
         if (! $error && $scan) {
+            // Đơn có khung qua đêm của đối tác bật "Qua đêm ≥ 18 tuổi" (365home, Về Nhà StayCation, Pinus...) → khách #1 phải đủ 18 tuổi.
+            $partnerId = \Modules\Product\App\Models\Product::withoutGlobalScopes()
+                ->whereKey(collect($items)->pluck('product_id')->filter()->first())
+                ->value('partner_id');
+
             $error = \App\Support\CccdIdentity::ageError(
                 $scan,
                 true,
                 \App\Services\CccdIntakeService::checkinDateFromItems($items),
-                'Khách #1'
+                'Khách #1',
+                \App\Support\CccdIdentity::minAgeFor($partnerId, collect($items)->contains(fn ($item) => ! empty($item['over_night']))),
             );
         }
 

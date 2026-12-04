@@ -1502,7 +1502,8 @@ public function confirmBooking()
             return;
         }
 
-        // Dưới 16 tuổi (tính tại ngày nhận phòng) → không được đặt, ở mọi loại khung.
+        // Dưới 16 tuổi (tính tại ngày nhận phòng) → không được đặt, ở mọi loại khung; khung qua đêm của đối tác
+        // bật "Qua đêm ≥ 18 tuổi" thì mốc là 18 (xem cccdAgeError()).
         if ($ageError = $this->cccdAgeError($cccdData, 'main')) {
             $this->bookingConfirmError = $ageError;
             return;
@@ -1517,7 +1518,7 @@ public function confirmBooking()
         }
 
         // CCCD người đi cùng (khung giờ qua đêm) — mỗi khách từ #2 trở đi 1 ảnh QR đã quét
-        // (index 0 = khách #2...). Qua đêm nên người đi cùng phải đủ 16 tuổi.
+        // (index 0 = khách #2...). Qua đêm nên người đi cùng phải đủ 16 tuổi (18 với đối tác bật "Qua đêm ≥ 18 tuổi").
         $companionCccdList = [];
         $seenPeople = ['main' => $cccdData];
         $companionCount = $this->hasOvernightSlotSelected() ? max(0, (int) $this->guests - 1) : 0;

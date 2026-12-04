@@ -1880,6 +1880,8 @@ class OrderForm
     {
         $record->loadMissing(['items', 'guestCccds']);
         $overnight = $record->items->contains(fn ($i) => (bool) $i->over_night);
+        // Đối tác bật "Qua đêm ≥ 18 tuổi" (365home, Về Nhà StayCation, Pinus...) → đơn qua đêm: khách #1 và mọi người đi cùng phải đủ 18 tuổi.
+        $minAge = \App\Support\CccdIdentity::minAgeFor($record->partner_id, $overnight);
 
         $people = [];
         if ($guestIndex !== 1 && is_array($record->cccd_data) && $record->cccd_data) {
@@ -1896,6 +1898,7 @@ class OrderForm
             'is_booker' => $guestIndex === 1,
             'data' => $scan,
             'skip_age' => $guestIndex !== 1 && ! $overnight,
+            'min_age' => $minAge,
         ];
 
         try {

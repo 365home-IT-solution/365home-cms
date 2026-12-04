@@ -200,14 +200,17 @@ class CccdIntakeService
      * Người đã có sẵn trong đơn truyền 'skip_age' => true: chỉ dùng để so trùng, không kiểm tra
      * lại tuổi (đơn cũ vẫn sửa được).
      *
-     * @param  array<int, array{field: string, label: string, is_booker: bool, data: array, skip_age?: bool, extra?: array}>  $people
+     * 'min_age' (tuỳ chọn): mốc tuổi riêng của người đó — đơn qua đêm của đối tác bật "Qua đêm ≥ 18 tuổi" truyền CccdIdentity::ADULT_AGE;
+     * không truyền thì dùng CccdIdentity::MIN_AGE.
+     *
+     * @param  array<int, array{field: string, label: string, is_booker: bool, data: array, skip_age?: bool, min_age?: int, extra?: array}>  $people
      */
     public function assertPeople(array $people, ?CarbonInterface $checkinDate): void
     {
         $seen = [];
 
         foreach ($people as $person) {
-            if (empty($person['skip_age']) && $error = CccdIdentity::ageError($person['data'], $person['is_booker'], $checkinDate, $person['label'])) {
+            if (empty($person['skip_age']) && $error = CccdIdentity::ageError($person['data'], $person['is_booker'], $checkinDate, $person['label'], $person['min_age'] ?? null)) {
                 throw new E($error, E::UNDER_AGE, $person['field'], 422, $person['extra'] ?? []);
             }
 
@@ -225,6 +228,38 @@ class CccdIntakeService
 
             $seen[] = $person;
         }
+    }
+
+    /**
+     * Luật riêng của đối tác bật partners.adult_only_overnight (365home, Về Nhà StayCation, Pinus...): đơn có khung giờ qua đêm thì khách
+     * chính và MỌI khách đi cùng phải đủ 18 tuổi (tuổi tính tại ngày nhận phòng). Gọi SAU KHI đã đọc CCCD người đi cùng, chỉ ở đơn qua đêm.
+     * Đối tác không bật → luôn null (không đổi hành vi cũ của các luồng API). Trả về lỗi để caller dọn ảnh đã lưu rồi trả
+     * $error->render() / throw — định dạng {message, code: cccd_under_age, field} như các lỗi CCCD khác.
+     *
+     * @param  array<int, array{guest_index?: int, data?: mixed}>  $guestRows  người đi cùng (key 'data' = cccd_data)
+     * @param  array<string, mixed>|null  $bookerData  cccd_data của khách chính; null = không kiểm tra (đã kiểm tra ở bước khác)
+     */
+    public static function adultOvernightError(?string $partnerId, array $guestRows, ?CarbonInterface $on = null, ?array $bookerData = null): ?E
+    {
+        if (! CccdIdentity::requiresAdultOvernight($partnerId)) {
+            return null;
+        }
+
+        if ($bookerData !== null
+            && $message = CccdIdentity::ageError($bookerData, true, $on, 'Người đặt phòng', CccdIdentity::ADULT_AGE)) {
+            return new E($message, E::UNDER_AGE, 'cccd_qr_image');
+        }
+
+        foreach (array_values($guestRows) as $position => $row) {
+            $guestIndex = (int) ($row['guest_index'] ?? $position + 2);
+            $data       = is_array($row['data'] ?? null) ? $row['data'] : null;
+
+            if ($message = CccdIdentity::ageError($data, false, $on, "Người đi cùng #{$guestIndex}", CccdIdentity::ADULT_AGE)) {
+                return new E($message, E::UNDER_AGE, 'guests.' . max(0, $guestIndex - 2) . '.qr_image');
+            }
+        }
+
+        return null;
     }
 
     public function storeQrImage(UploadedFile $file): string

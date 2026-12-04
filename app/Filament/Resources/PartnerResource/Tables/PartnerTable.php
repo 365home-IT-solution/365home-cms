@@ -108,6 +108,12 @@ class PartnerTable
                     ->tooltip('Bật để khách đặt phòng của đối tác này trên website phải tải cả 2 mặt CCCD (mặt có mã QR + mặt còn lại).')
                     ->visible(fn () => Filament::getCurrentPanel()?->getId() !== 'minihouse-admin' && (auth()->user()?->isSuperAdmin() ?? false)),
 
+                // Bật: khung giờ qua đêm của đối tác này chỉ nhận khách chính + khách đi cùng đủ 18 tuổi (CCCD, tính tại ngày nhận phòng).
+                ToggleColumn::make('adult_only_overnight')
+                    ->label('Qua đêm ≥ 18 tuổi')
+                    ->tooltip('Bật để khung giờ qua đêm của đối tác này chỉ nhận khách chính và khách đi cùng đủ 18 tuổi (kiểm tra theo ngày sinh trên CCCD). Tắt = mốc chung 16 tuổi.')
+                    ->visible(fn () => Filament::getCurrentPanel()?->getId() !== 'minihouse-admin' && (auth()->user()?->isSuperAdmin() ?? false)),
+
                 TextColumn::make('created_at')
                     ->label('Ngày đăng ký')
                     ->date('d/m/Y')

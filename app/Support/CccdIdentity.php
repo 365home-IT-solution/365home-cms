@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\Partner;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Str;
@@ -20,6 +21,10 @@ class CccdIdentity
     // Dưới 16 tuổi (< 16) → không được đặt/lưu trú: người đặt chính ở MỌI loại khung (khung giờ
     // ngày, khung qua đêm, theo ngày); người đi cùng (chỉ thu CCCD khi có qua đêm).
     public const MIN_AGE = 16;
+
+    // Đối tác bật partners.adult_only_overnight (365home, Về Nhà StayCation, Pinus...): khung giờ qua đêm chỉ nhận khách chính VÀ
+    // mọi khách đi cùng đủ 18 tuổi. Các khung không qua đêm vẫn theo mốc chung ở trên.
+    public const ADULT_AGE = 18;
 
     public const PROVINCES = [
         '001' => 'Hà Nội', '002' => 'Hà Giang', '004' => 'Cao Bằng', '006' => 'Bắc Kạn',
@@ -107,23 +112,41 @@ class CccdIdentity
     }
 
     /**
-     * Lỗi độ tuổi cho 1 khách (dưới MIN_AGE), null nếu đạt. Tuổi tính tại ngày $on.
+     * Lỗi độ tuổi cho 1 khách (dưới $minAge, mặc định MIN_AGE), null nếu đạt. Tuổi tính tại ngày $on.
      */
-    public static function ageError(?array $data, bool $isBooker, ?CarbonInterface $on = null, string $who = 'Người đặt phòng'): ?string
+    public static function ageError(?array $data, bool $isBooker, ?CarbonInterface $on = null, string $who = 'Người đặt phòng', ?int $minAge = null): ?string
     {
-        $age = self::ageOn($data, $on);
+        $minAge ??= self::MIN_AGE;
+        $age    = self::ageOn($data, $on);
 
         if ($age === null) {
             return "{$who}: không xác định được ngày sinh trên CCCD.";
         }
 
-        if ($age < self::MIN_AGE) {
+        if ($age < $minAge) {
             return $isBooker
-                ? "{$who} chưa đủ " . self::MIN_AGE . ' tuổi — không thể đặt phòng. Vui lòng liên hệ trực tiếp để được hỗ trợ.'
-                : "{$who} chưa đủ " . self::MIN_AGE . ' tuổi — theo quy định không được lưu trú qua đêm.';
+                ? "{$who} chưa đủ {$minAge} tuổi — không thể đặt phòng. Vui lòng liên hệ trực tiếp để được hỗ trợ."
+                : "{$who} chưa đủ {$minAge} tuổi — theo quy định không được lưu trú qua đêm.";
         }
 
         return null;
+    }
+
+    /**
+     * Đối tác này có yêu cầu khách qua đêm đủ 18 tuổi không (partners.adult_only_overnight, Super Admin bật ở danh sách Đối tác).
+     */
+    public static function requiresAdultOvernight(?string $partnerId): bool
+    {
+        return filled($partnerId)
+            && (bool) Partner::withoutGlobalScopes()->whereKey($partnerId)->value('adult_only_overnight');
+    }
+
+    /**
+     * Mốc tuổi tối thiểu của khách trong 1 đơn: ADULT_AGE khi khung giờ qua đêm của đối tác yêu cầu đủ 18 tuổi, ngược lại MIN_AGE.
+     */
+    public static function minAgeFor(?string $partnerId, bool $overnight): int
+    {
+        return $overnight && self::requiresAdultOvernight($partnerId) ? self::ADULT_AGE : self::MIN_AGE;
     }
 
     /**

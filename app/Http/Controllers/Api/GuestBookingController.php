@@ -257,13 +257,22 @@ class GuestBookingController extends Controller
                     ], 422);
                 }
 
-                // Không kiểm tra tuổi người đi cùng (khác CCCD chính) — trẻ nhỏ đi cùng phụ huynh vẫn hợp lệ.
+                // Không kiểm tra tuổi người đi cùng (khác CCCD chính) — trẻ nhỏ đi cùng phụ huynh vẫn hợp lệ,
+                // TRỪ đối tác bật "Qua đêm ≥ 18 tuổi" (kiểm tra ngay dưới vòng lặp).
                 $guestCccdRows[] = [
                     'guest_index' => $guestIndex,
                     'front'       => $guestFront,
                     'back'        => $guestBack,
                     'data'        => $guestData,
                 ];
+            }
+
+            // Đối tác bật "Qua đêm ≥ 18 tuổi" (365home, Về Nhà StayCation, Pinus...): mọi khách đi cùng phải đủ 18 tuổi
+            // (khách chính đã được validateCccdAge() chặn dưới 18 ở trên).
+            if ($ageError = CccdIntakeService::adultOvernightError($room->partner_id, $guestCccdRows, CccdIntakeService::checkinDateFromItems($itemsData))) {
+                $this->cleanupUploadedFiles($cccdFront, $cccdBack, $guestCccdRows, $cccdQr);
+
+                return $ageError->render();
             }
         }
 
@@ -773,6 +782,15 @@ class GuestBookingController extends Controller
                         'back'        => $guestBack,
                         'data'        => $guestData,
                     ];
+                }
+
+                // Đối tác bật "Qua đêm ≥ 18 tuổi": khách mới thêm vào đơn qua đêm cũng phải đủ 18 tuổi.
+                if ($ageError = CccdIntakeService::adultOvernightError($order->partner_id, $newGuestRows, CccdIntakeService::checkinDateFromItems($order->items))) {
+                    foreach ($newGuestRows as $row) {
+                        $intake->deleteImages([$row['front'], $row['back'], $row['qr'] ?? null]);
+                    }
+
+                    return $ageError->render();
                 }
 
                 foreach ($newGuestRows as $row) {
