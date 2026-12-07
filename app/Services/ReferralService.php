@@ -130,6 +130,11 @@ class ReferralService
             return;
         }
 
+        // Đơn vãng lai cũ (đặt trước khi bạn nhập mã) không phải "đơn đầu" của chương trình → không thưởng người giới thiệu
+        if ($order->created_at && $order->created_at->lt($referral->created_at)) {
+            return;
+        }
+
         $setting = ReferralSetting::current();
         $rewardedThisMonth = Referral::where('referrer_id', $referrer->id)->where('status', Referral::STATUS_REWARDED)
             ->where('rewarded_at', '>=', now()->startOfMonth())->count();
@@ -261,7 +266,8 @@ class ReferralService
         return strlen($national) >= 6 ? substr($national, 0, 2) . '****' . substr($national, -3) : $national;
     }
 
-    // SĐT của khách đã từng có đơn (mọi dạng 0xxx / 84xxx / +84xxx, kể cả đơn vãng lai) hoặc tài khoản đã có đơn.
+    // Khách đã đặt phòng TỪ KHI CÓ TÀI KHOẢN (đơn của tài khoản, hoặc đơn vãng lai cùng SĐT: mọi dạng 0xxx / 84xxx / +84xxx).
+    // Đơn đặt TRƯỚC khi đăng ký (khách chưa từng tải app / có tài khoản, đặt vãng lai) KHÔNG tính — vẫn là khách mới của app nên được nhận ưu đãi.
     private function hasBooked(Customer $customer): bool
     {
         $digits   = preg_replace('/\D/', '', (string) $customer->phone);
@@ -271,6 +277,7 @@ class ReferralService
         return Order::withoutGlobalScopes()
             ->where(fn ($q) => $q->where('customer_id', $customer->id)->orWhereIn('buyer_phone', $variants))
             ->whereNotIn('status', ['failed', 'cancelled_payment'])
+            ->where('created_at', '>=', $customer->created_at)
             ->exists();
     }
 
