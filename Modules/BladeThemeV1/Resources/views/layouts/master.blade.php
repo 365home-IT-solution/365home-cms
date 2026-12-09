@@ -109,6 +109,27 @@
                 if (document.readyState === 'complete') fallback();
                 else addEventListener('load', fallback, { once: true });
             })();
+            // Khách để tab mở quá thời gian chờ phiên của GA4 (mặc định 30 phút) rồi quay lại cuộn/chạm:
+            // GA4 mở phiên MỚI nhưng không có page_view => trang đích "(not set)", Semrush hiện thành dòng
+            // "https://365home.vn" (không "/") với 0 tương tác, tách khỏi trang chủ thật. Gửi lại 1 page_view
+            // trước khi phiên mới bắt đầu để phiên đó có trang đích đúng. Đổi SESSION_TIMEOUT nếu đổi
+            // "Adjust session timeout" trong GA4.
+            (function () {
+                var SESSION_TIMEOUT = 30 * 60 * 1000;
+                var last = Date.now();
+                var touch = function () {
+                    var now = Date.now();
+                    if (now - last > SESSION_TIMEOUT) gtag('event', 'page_view');
+                    last = now;
+                };
+                ['scroll', 'pointerdown', 'keydown', 'touchstart'].forEach(function (e) {
+                    addEventListener(e, touch, { passive: true, capture: true });
+                });
+                document.addEventListener('visibilitychange', function () {
+                    if (document.visibilityState === 'visible') touch();
+                    else last = Date.now();
+                });
+            })();
         </script>
     @endif
 

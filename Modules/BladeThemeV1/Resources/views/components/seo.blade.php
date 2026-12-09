@@ -9,7 +9,15 @@
     $ogType   = $seoData['og_type']            ?? $gs->og_type         ?? 'website';
     $ogLocale = $seoData['og_locale']          ?? $gs->og_locale       ?? 'vi_VN';
     $ogImage  = $seoData['og_image']           ?? ($gs->og_image ? url('/storage/' . $gs->og_image) : '');
-    $canonical = $seoData['canonical_url']     ?? url()->current();
+    // url()->current() / url('/') của Laravel luôn bỏ dấu "/" cuối, nên trang chủ ra "https://365home.vn" trong khi
+    // địa chỉ thật trình duyệt mở (và Google/Search Console ghi nhận) là "https://365home.vn/". Chuẩn hoá riêng
+    // URL gốc về bản có "/" cho canonical + og:url, các trang khác giữ nguyên.
+    $withRootSlash = function (string $u): string {
+        $root = rtrim(url('/'), '/');
+        return rtrim($u, '/') === $root ? $root . '/' : $u;
+    };
+    $canonical = $withRootSlash($seoData['canonical_url'] ?? url()->current());
+    $ogUrl     = $withRootSlash(url()->current());
 
     // twitter:site / twitter:creator phải là @handle (chữ, số, gạch dưới, tối đa 15 ký tự). Cài
     // đặt chung từng bị nhập tên người ("Nguyễn An Khoa") — giá trị không phải handle hợp lệ thì
@@ -37,7 +45,7 @@
 
     {{-- Open Graph --}}
     <meta property="og:type"        content="{{ $ogType }}">
-    <meta property="og:url"         content="{{ url()->current() }}">
+    <meta property="og:url"         content="{{ $ogUrl }}">
     <meta property="og:title"       content="{{ $ogTitle }}">
     <meta property="og:description" content="{{ $ogDesc }}">
     <meta property="og:locale"      content="{{ $ogLocale }}">

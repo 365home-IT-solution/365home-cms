@@ -583,7 +583,7 @@ const LOYALTY_DISCOUNT_ENABLED = 0;
                 }
             }
 
-            $stayPrices = app(\App\Services\PriceBoards\StayPriceResolver::class);
+            $stayPrices = $this->stayPrices();
 
             $result = [];
             $nowDt = now();
@@ -1129,7 +1129,7 @@ const LOYALTY_DISCOUNT_ENABLED = 0;
         }
 
         $calculator  = app(PromotionCalculator::class);
-        $stayPrices  = app(\App\Services\PriceBoards\StayPriceResolver::class);
+        $stayPrices  = $this->stayPrices();
         $basePrice   = (float) ($this->product->price ?? 0);
         // Không trừ products.discount — cùng công thức với API (BuildsRoomBooking / DailyRoomController).
         $effectiveBase = $basePrice;
@@ -2594,6 +2594,20 @@ public function confirmBooking()
         return $this;
     }
 
+    /**
+     * 1 StayPriceResolver dùng chung cho cả lượt request (cùng cách Book::stayPrices()): lưới khung giờ
+     * gọi calculateSlotPrice() cho từng ô (ngày × khung × 2 bản mobile/desktop, vài trăm ô). Resolver
+     * cache bảng giá theo phòng, nhưng app(...) mỗi lần tạo instance mới nên cache mất và mỗi ô truy
+     * vấn lại bảng giá — trang chi tiết phòng mất ~2s phản hồi (Semrush "slow load speed").
+     * private: không serialize vào snapshot Livewire, request sau tự tạo lại.
+     */
+    private ?\App\Services\PriceBoards\StayPriceResolver $stayPriceResolver = null;
+
+    private function stayPrices(): \App\Services\PriceBoards\StayPriceResolver
+    {
+        return $this->stayPriceResolver ??= app(\App\Services\PriceBoards\StayPriceResolver::class);
+    }
+
     public function calculateSlotPrice($slot, $dateString, $slotStartTime = null)
     {
         $result = $this->rawSlotPrice($slot, $dateString, $slotStartTime);
@@ -2602,7 +2616,7 @@ public function confirmBooking()
             return $result;
         }
 
-        $board = app(\App\Services\PriceBoards\StayPriceResolver::class)
+        $board = $this->stayPrices()
             ->boardDiscountForSlot($slot, Carbon::createFromFormat('Y-m-d', $dateString));
 
         if (! $board || (int) round($result['original_price']) !== $board['price']) {
@@ -2628,7 +2642,7 @@ public function confirmBooking()
     {
         $originalPrice = (float) ($slot instanceof \Modules\Product\App\Models\RoomTimeSlot
             // ProductDetail nhận $dateString dạng Y-m-d (view truyền ->format('Y-m-d')), khác Book (d-m-Y)
-            ? ($slot->priceOn(Carbon::createFromFormat('Y-m-d', $dateString)) ?? $slot->price)
+            ? ($slot->priceOn(Carbon::createFromFormat('Y-m-d', $dateString), $this->stayPrices()) ?? $slot->price)
             : $slot->price);
         $priceAfterIncrease = $originalPrice;
         $finalPrice = $originalPrice;
