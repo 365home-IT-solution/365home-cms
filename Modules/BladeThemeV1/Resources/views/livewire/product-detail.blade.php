@@ -665,8 +665,183 @@
                                                 this.selectedSlots.push({ key, date, startTime, endTime, price, originalPrice, basePrice, increaseAmount, promoDiscount, timeslotId, roomId, roomName, timeslotLabel, overNight });
                                             }
                                             @this.set('selectedSlots', this.selectedSlots);
+                                        },
+                                        isSel(k) {
+                                            return this.selectedSlots.some(s => s.key === k) ? 'active' : '';
+                                        },
+                                        // Đọc lại khối JSON mỗi lần bấm (không cache vào state): Livewire re-render cập nhật giá trong
+                                        // script nhưng KHÔNG khởi tạo lại x-data, cache sẽ giữ giá cũ.
+                                        pick(k) {
+                                            const el = this.$root.querySelector('script[data-pd-slot-map]');
+                                            if (!el) return;
+                                            const m = JSON.parse(el.textContent);
+                                            const ts = k.slice(11);
+                                            const v = m.s[k], t = m.t[ts];
+                                            if (!v || !t) return;
+                                            this.toggleSlot(k.slice(0, 10), ts, v[0], v[1], v[2], v[3], v[4], t[0], t[1], v[5], m.r[0], m.r[1], t[2], t[3]);
                                         }
                                     }">
+                                        {{--
+                                            Lưới khung giờ: trạng thái/giá của mỗi ô (ngày × khung) tính 1 LẦN ở đây rồi dùng chung cho cả bản
+                                            mobile lẫn desktop (trước đây mỗi bản tự tính lại, gọi calculateSlotPrice() 2 lần/ô), và ô không
+                                            còn nhúng toggleSlot(...14 tham số...) — dữ liệu giá gom vào 1 khối JSON (data-pd-slot-map), pick()
+                                            tra lại theo key lúc bấm. HTML trang phòng ~885KB, phần lớn là lưới này (Semrush "slow load speed").
+                                            Giá trị trong map là CHUỖI, giữ đúng kiểu mà toggleSlot('...') cũ truyền vào selectedSlots.
+                                        --}}
+                                        @php
+                                            $pdCells = [];
+                                            $pdMap = ['r' => [(string) $product['id'], $product['name']], 's' => [], 't' => []];
+                                            $pdNow = \Carbon\Carbon::now();
+                                            $pdRtsByTs = [];
+                                            foreach ($product->roomTimeSlots as $pdRts) {
+                                                $pdRtsByTs[$pdRts->timeslot_id] ??= $pdRts;
+                                            }
+                                            // Khoảng nhận/trả phòng của các đơn — parse 1 lần thay vì mỗi ô parse lại toàn bộ đơn.
+                                            $pdOrders = [];
+                                            foreach ($product->orderItems as $pdOi) {
+                                                $pdOrders[] = [
+                                                    \Carbon\Carbon::parse($pdOi->checkin_date),
+                                                    \Carbon\Carbon::parse($pdOi->checkout_date),
+                                                    $pdOi->order ? $pdOi->order->status : null,
+                                                ];
+                                            }
+                                            foreach ($timeSlots as $timeSlot) {
+                                                $pdMap['t'][(string) $timeSlot['timeslot_id']] = [
+                                                    \Carbon\Carbon::parse($timeSlot['start_time'])->format('H:i'),
+                                                    \Carbon\Carbon::parse($timeSlot['end_time'])->format('H:i'),
+                                                    $timeSlot['timeslot_label'],
+                                                    (string) ($timeSlot['over_night'] ?? 0),
+                                                ];
+                                            }
+                                            foreach ($dates as $date) {
+                                                $pdYmd = $date['carbon_date']->format('Y-m-d');
+                                                foreach ($timeSlots as $timeSlot) {
+                                                    $pdKey = $pdYmd . '-' . $timeSlot['timeslot_id'];
+                                                    $price = $timeSlot['timeslot_price'] ?? 0;
+                                                    $classes = '';
+                                                    $isSelectable = true;
+
+                                                    $currentDateTime = \Carbon\Carbon::createFromFormat('d-m-Y H:i:s', $date['date'] . ' ' . $timeSlot['start_time']);
+                                                    $status = 'available';
+                                                    foreach ($pdOrders as [$pdIn, $pdOut, $pdStatus]) {
+                                                        if ($currentDateTime->between($pdIn, $pdOut)) {
+                                                            if ($pdStatus !== null) {
+                                                                $status = $pdStatus;
+                                                            }
+                                                            break;
+                                                        }
+                                                    }
+                                                    if ($status === 'pending') {
+                                                        $classes .= ' pending';
+                                                        $isSelectable = false;
+                                                    } elseif ($status === 'paid') {
+                                                        $classes .= ' booked';
+                                                        $isSelectable = false;
+                                                    }
+
+                                                    if ($isSelectable && $date['is_today']) {
+                                                        $pdSS = \Carbon\Carbon::createFromFormat('d-m-Y H:i:s', $date['date'] . ' ' . $timeSlot['start_time']);
+                                                        $pdSE = \Carbon\Carbon::createFromFormat('d-m-Y H:i:s', $date['date'] . ' ' . $timeSlot['end_time']);
+                                                        if ($pdSE->lt($pdSS)) {
+                                                            $pdSE->addDay();
+                                                        }
+                                                        if ($pdNow->gte($pdSE)) {
+                                                            $isSelectable = false;
+                                                            $classes .= ' past-time';
+                                                        }
+                                                    }
+
+                                                    $realRoomTimeSlot = $pdRtsByTs[$timeSlot['timeslot_id']] ?? null;
+                                                    if (!$realRoomTimeSlot) {
+                                                        $realRoomTimeSlot = (object) [
+                                                            'price' => $price,
+                                                            'promotions' => collect($timeSlot['promotions'] ?? []),
+                                                            'settings' => null,
+                                                            'timeSlot' => (object) [
+                                                                'start_time' => $timeSlot['start_time'],
+                                                                'end_time' => $timeSlot['end_time'],
+                                                            ],
+                                                        ];
+                                                    }
+
+                                                    $rtsSettings = is_array($realRoomTimeSlot->settings)
+                                                        ? $realRoomTimeSlot->settings
+                                                        : (json_decode($realRoomTimeSlot->settings, true) ?? []);
+                                                    if (in_array($date['carbon_date']->toDateString(), $rtsSettings['blocked_dates'] ?? [])) {
+                                                        $isSelectable = false;
+                                                        $classes .= ' blocked';
+                                                    }
+
+                                                    // Đang bị ADMIN giữ chỗ real-time (TimeslotHoldService) — hiển thị MỜ, không ẩn hoàn toàn.
+                                                    $heldByName = null;
+                                                    if ($isSelectable && isset($realRoomTimeSlot->id)) {
+                                                        $activeHold = $this->getActiveHoldsMap()[$realRoomTimeSlot->id . '|' . $date['carbon_date']->toDateString()] ?? null;
+                                                        if ($activeHold) {
+                                                            $isSelectable = false;
+                                                            $classes .= ' held';
+                                                            $heldByName = $activeHold->user->fullname ?? $activeHold->user->email ?? 'nhân viên';
+                                                        }
+                                                    }
+
+                                                    $priceData = $this->calculateSlotPrice($realRoomTimeSlot, $pdYmd, $timeSlot['start_time']);
+                                                    $finalPrice = $priceData['final_price'];
+
+                                                    $hasDiscountPromotion = false;
+                                                    $displayPromotion = null;
+                                                    foreach ($priceData['promotions'] ?? [] as $promo) {
+                                                        if (in_array($promo->type, ['percentage', 'fixed'])) {
+                                                            $hasDiscountPromotion = true;
+                                                        }
+                                                        if (in_array($promo->type, ['increase_percentage', 'increase_fixed'])) {
+                                                            $displayPromotion ??= $promo;
+                                                        }
+                                                    }
+                                                    $hasIncreasePromotion = $displayPromotion !== null;
+                                                    if ($hasDiscountPromotion) {
+                                                        $classes .= ' promo';
+                                                    }
+                                                    if ($hasIncreasePromotion && !$hasDiscountPromotion) {
+                                                        $classes .= ' promo-increase';
+                                                    }
+
+                                                    // Giá trong ô (giá khách trả: ô ưu đãi => giá SAU giảm), xem .bk-price ở _site-extracted.scss.
+                                                    $showPrice = $isSelectable && $finalPrice > 0;
+                                                    $inner = $showPrice
+                                                        ? '<span class="bk-price">' . e(\Modules\BladeThemeV1\Livewire\Book::shortPrice($finalPrice)) . '</span>'
+                                                        : '';
+                                                    if (str_contains($classes, 'held')) {
+                                                        $inner .= '<div class="lock-icon" title="' . e('Đang được ' . $heldByName . ' xử lý cho 1 đơn khác') . '">'
+                                                            . '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+                                                            . '<rect x="4" y="11" width="16" height="9" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg></div>';
+                                                    }
+                                                    // Ảnh góc / nhãn tăng giá — chỉ bản desktop có (giữ như trước).
+                                                    $desk = '';
+                                                    if ($hasIncreasePromotion && $displayPromotion->image) {
+                                                        $desk .= '<div class="promotion-corner-image"><img src="' . e(asset('storage/' . $displayPromotion->image))
+                                                            . '" alt="' . e($displayPromotion->name) . '" class="corner-img"></div>';
+                                                    }
+                                                    if (!$showPrice && $hasIncreasePromotion && $displayPromotion->lable_client) {
+                                                        $desk .= '<div class="promotion-center-label">' . e($displayPromotion->lable_client) . '</div>';
+                                                    }
+
+                                                    $pdCells[$pdKey] = [
+                                                        'cls' => $classes,
+                                                        'style' => $isSelectable ? 'cursor:pointer;' : 'pointer-events:none;opacity:0.6;',
+                                                        'inner' => $inner,
+                                                        'desk' => $desk,
+                                                    ];
+                                                    $pdMap['s'][$pdKey] = [
+                                                        (string) $finalPrice,
+                                                        (string) $priceData['price_after_increase'],
+                                                        (string) $priceData['original_price'],
+                                                        (string) ($priceData['increase_amount'] ?? 0),
+                                                        (string) $priceData['total_discount'],
+                                                        (string) $status,
+                                                    ];
+                                                }
+                                            }
+                                        @endphp
+                                        <script type="application/json" data-pd-slot-map>{!! json_encode($pdMap, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) !!}</script>
 
                                         {{-- ═════ MOBILE: Two-panel card (md:hidden) ═════ --}}
                                         <div class="md:hidden mb-4 rounded-[20px] overflow-hidden shadow-lg">
@@ -736,200 +911,8 @@
                                                             @foreach ($dates as $date)
                                                                 <div class="pd-slots-row">
                                                                     @foreach ($timeSlots as $timeSlot)
-                                                                        @php
-                                                                            $mPrice = $timeSlot['timeslot_price'] ?? 0;
-                                                                            $mClasses = '';
-                                                                            $mIsSelectable = true;
-                                                                            $mCurrentDT = \Carbon\Carbon::createFromFormat(
-                                                                                'd-m-Y H:i:s',
-                                                                                $date['date'] .
-                                                                                    ' ' .
-                                                                                    $timeSlot['start_time'],
-                                                                            );
-                                                                            $mStatus = 'available';
-                                                                            foreach ($product->orderItems as $oItem) {
-                                                                                $oIn = \Carbon\Carbon::parse(
-                                                                                    $oItem->checkin_date,
-                                                                                );
-                                                                                $oOut = \Carbon\Carbon::parse(
-                                                                                    $oItem->checkout_date,
-                                                                                );
-                                                                                if ($mCurrentDT->between($oIn, $oOut)) {
-                                                                                    if ($oItem->order) {
-                                                                                        $mStatus =
-                                                                                            $oItem->order->status;
-                                                                                    }
-                                                                                    break;
-                                                                                }
-                                                                            }
-                                                                            if ($mStatus === 'pending') {
-                                                                                $mClasses .= ' pending';
-                                                                                $mIsSelectable = false;
-                                                                            } elseif (
-                                                                                in_array($mStatus, ['paid'])
-                                                                            ) {
-                                                                                $mClasses .= ' booked';
-                                                                                $mIsSelectable = false;
-                                                                            }
-                                                                            $mOrderColor = null;
-                                                                            if ($mStatus !== 'available') {
-                                                                                if (
-                                                                                    in_array($mStatus, [
-                                                                                        'paid',
-                                                                                        'confirmed',
-                                                                                    ])
-                                                                                ) {
-                                                                                    $mOrderColor = '#4e6b4c';
-                                                                                } elseif ($mStatus === 'deposit') {
-                                                                                    $mOrderColor = '#3b82f6';
-                                                                                } elseif ($mStatus === 'pending') {
-                                                                                    $mOrderColor = '#f97316';
-                                                                                } else {
-                                                                                    $mOrderColor = '#94a3b8';
-                                                                                }
-                                                                            }
-                                                                            if ($mIsSelectable && $date['is_today']) {
-                                                                                $mNow = \Carbon\Carbon::now();
-                                                                                $mSS = \Carbon\Carbon::createFromFormat(
-                                                                                    'd-m-Y H:i:s',
-                                                                                    $date['date'] .
-                                                                                        ' ' .
-                                                                                        $timeSlot['start_time'],
-                                                                                );
-                                                                                $mSE = \Carbon\Carbon::createFromFormat(
-                                                                                    'd-m-Y H:i:s',
-                                                                                    $date['date'] .
-                                                                                        ' ' .
-                                                                                        $timeSlot['end_time'],
-                                                                                );
-                                                                                if ($mSE->lt($mSS)) {
-                                                                                    $mSE->addDay();
-                                                                                }
-                                                                                if ($mNow->gte($mSE)) {
-                                                                                    $mIsSelectable = false;
-                                                                                    $mClasses .= ' past-time';
-                                                                                }
-                                                                            }
-                                                                            $mRts = null;
-                                                                            foreach ($product->roomTimeSlots as $rts) {
-                                                                                if (
-                                                                                    $rts->timeslot_id ==
-                                                                                    $timeSlot['timeslot_id']
-                                                                                ) {
-                                                                                    $mRts = $rts;
-                                                                                    break;
-                                                                                }
-                                                                            }
-                                                                            if (!$mRts) {
-                                                                                $mRts = (object) [
-                                                                                    'price' => $mPrice,
-                                                                                    'promotions' => collect(
-                                                                                        $timeSlot['promotions'] ?? [],
-                                                                                    ),
-                                                                                    'settings' => null,
-                                                                                    'timeSlot' => (object) [
-                                                                                        'start_time' =>
-                                                                                            $timeSlot['start_time'],
-                                                                                        'end_time' =>
-                                                                                            $timeSlot['end_time'],
-                                                                                    ],
-                                                                                ];
-                                                                            }
-                                                                            $mSt = is_array($mRts->settings)
-                                                                                ? $mRts->settings
-                                                                                : json_decode($mRts->settings, true) ??
-                                                                                    [];
-                                                                            if (
-                                                                                in_array(
-                                                                                    $date[
-                                                                                        'carbon_date'
-                                                                                    ]->toDateString(),
-                                                                                    $mSt['blocked_dates'] ?? [],
-                                                                                )
-                                                                            ) {
-                                                                                $mIsSelectable = false;
-                                                                                $mClasses .= ' blocked';
-                                                                            }
-
-                                                                            // --- Đang bị ADMIN giữ chỗ real-time (xem TimeslotHoldService) ---
-                                                                            // giống hệt bản desktop bên trên — hiển thị MỜ, không ẩn hoàn toàn.
-                                                                            $mHeldByName = null;
-                                                                            if ($mIsSelectable && isset($mRts->id)) {
-                                                                                $mActiveHold = $this->getActiveHoldsMap()[
-                                                                                    $mRts->id . '|' . $date['carbon_date']->toDateString()
-                                                                                ] ?? null;
-                                                                                if ($mActiveHold) {
-                                                                                    $mIsSelectable = false;
-                                                                                    $mClasses .= ' held';
-                                                                                    $mHeldByName =
-                                                                                        $mActiveHold->user->fullname ??
-                                                                                        $mActiveHold->user->email ??
-                                                                                        'nhân viên';
-                                                                                }
-                                                                            }
-
-                                                                            $mPD = $this->calculateSlotPrice(
-                                                                                $mRts,
-                                                                                $date['carbon_date']->format('Y-m-d'),
-                                                                                $timeSlot['start_time'],
-                                                                            );
-                                                                            $mFinal = $mPD['final_price'];
-                                                                            $mPAI = $mPD['price_after_increase'];
-                                                                            $mBase = $mPD['original_price'];
-                                                                            $mInc = $mPD['increase_amount'] ?? 0;
-                                                                            $mPromo = $mPD['total_discount'];
-                                                                            $mHasD = false;
-                                                                            $mHasI = false;
-                                                                            foreach ($mPD['promotions'] ?? [] as $p) {
-                                                                                if (
-                                                                                    in_array($p->type, [
-                                                                                        'percentage',
-                                                                                        'fixed',
-                                                                                    ])
-                                                                                ) {
-                                                                                    $mHasD = true;
-                                                                                }
-                                                                                if (
-                                                                                    in_array($p->type, [
-                                                                                        'increase_percentage',
-                                                                                        'increase_fixed',
-                                                                                    ])
-                                                                                ) {
-                                                                                    $mHasI = true;
-                                                                                }
-                                                                            }
-                                                                            if ($mHasD) {
-                                                                                $mClasses .= ' promo';
-                                                                            }
-                                                                            if ($mHasI && !$mHasD) {
-                                                                                $mClasses .= ' promo-increase';
-                                                                            }
-                                                                        @endphp
-                                                                        <div class="pd-slot-cell"
-                                                                            x-show="Math.floor({{ $loop->index }} / slotsPerPage) === slotPage">
-                                                                            <div class="selectable {{ $mClasses }}"
-                                                                                :class="selectedSlots.some(s => s
-                                                                                    .key === '{{ $date['carbon_date']->format('Y-m-d') }}-{{ $timeSlot['timeslot_id'] }}'
-                                                                                ) ? 'active' : ''"
-                                                                                style="{{ !$mIsSelectable ? 'pointer-events:none;opacity:0.6;' : 'cursor:pointer;' }}"
-                                                                                data-room-id="{{ $product['id'] }}"
-                                                                                data-timeslot-id="{{ $timeSlot['timeslot_id'] }}"
-                                                                                data-iso-date="{{ $date['carbon_date']->format('Y-m-d') }}"
-                                                                                @click="toggleSlot('{{ $date['carbon_date']->format('Y-m-d') }}','{{ $timeSlot['timeslot_id'] }}','{{ $mFinal }}','{{ $mPAI }}','{{ $mBase }}','{{ $mInc }}','{{ $mPromo }}','{{ \Carbon\Carbon::parse($timeSlot['start_time'])->format('H:i') }}','{{ \Carbon\Carbon::parse($timeSlot['end_time'])->format('H:i') }}','{{ $mStatus }}','{{ $product['id'] }}',@js($product['name']),@js($timeSlot['timeslot_label']),'{{ $timeSlot['over_night'] ?? 0 }}')">
-                                                                                {{-- Giá trong ô (giá khách trả: ô ưu đãi => giá SAU giảm), xem .bk-price ở _site-extracted.scss. --}}
-                                                                                {!! ($mIsSelectable && $mFinal > 0) ? '<span class="bk-price">' . e(\Modules\BladeThemeV1\Livewire\Book::shortPrice($mFinal)) . '</span>' : '' !!}
-                                                                                @if (str_contains($mClasses, 'held'))
-                                                                                    <div class="lock-icon" title="Đang được {{ $mHeldByName }} xử lý cho 1 đơn khác">
-                                                                                        <svg viewBox="0 0 24 24" fill="none"
-                                                                                            stroke="currentColor" stroke-width="2"
-                                                                                            stroke-linecap="round" stroke-linejoin="round">
-                                                                                            <rect x="4" y="11" width="16" height="9" rx="2" />
-                                                                                            <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-                                                                                        </svg>
-                                                                                    </div>
-                                                                                @endif
-                                                                            </div>
-                                                                        </div>
+                                                                        @php $pdK = $date['carbon_date']->format('Y-m-d') . '-' . $timeSlot['timeslot_id']; $pdC = $pdCells[$pdK]; @endphp
+                                                                        <div class="pd-slot-cell" x-show="Math.floor({{ $loop->index }} / slotsPerPage) === slotPage"><div class="selectable{{ $pdC['cls'] }}" :class="isSel('{{ $pdK }}')" style="{{ $pdC['style'] }}" data-room-id="{{ $product['id'] }}" data-timeslot-id="{{ $timeSlot['timeslot_id'] }}" data-iso-date="{{ $date['carbon_date']->format('Y-m-d') }}" @click="pick('{{ $pdK }}')">{!! $pdC['inner'] !!}</div></div>
                                                                     @endforeach
                                                                 </div>
                                                             @endforeach
@@ -1016,292 +999,8 @@
                                                             @foreach ($dates as $date)
                                                                 <div class="pd-dt-slots-row">
                                                                     @foreach ($timeSlots as $timeSlot)
-                                                                        @php
-                                                                            $price = $timeSlot['timeslot_price'] ?? 0;
-                                                                            $classes = '';
-                                                                            $isSelectable = true;
-                                                                            $finalPrice = $price;
-                                                                            $currentDateTime = \Carbon\Carbon::createFromFormat(
-                                                                                'd-m-Y H:i:s',
-                                                                                $date['date'] .
-                                                                                    ' ' .
-                                                                                    $timeSlot['start_time'],
-                                                                            );
-                                                                            $status = 'available';
-                                                                            $matchedItem = null;
-                                                                            foreach (
-                                                                                $product->orderItems
-                                                                                as $orderItem
-                                                                            ) {
-                                                                                $checkin = \Carbon\Carbon::parse(
-                                                                                    $orderItem->checkin_date,
-                                                                                );
-                                                                                $checkout = \Carbon\Carbon::parse(
-                                                                                    $orderItem->checkout_date,
-                                                                                );
-
-                                                                                if (
-                                                                                    $currentDateTime->between(
-                                                                                        $checkin,
-                                                                                        $checkout,
-                                                                                    )
-                                                                                ) {
-                                                                                    if ($orderItem->order) {
-                                                                                        $status =
-                                                                                            $orderItem->order->status;
-                                                                                    }
-                                                                                    $matchedItem = $orderItem;
-                                                                                    break;
-                                                                                }
-                                                                            }
-                                                                            if ($status === 'pending') {
-                                                                                $classes .= ' pending';
-                                                                                $isSelectable = false;
-                                                                            } elseif (
-                                                                                $status === 'paid'
-                                                                            ) {
-                                                                                $classes .= ' booked';
-                                                                                $isSelectable = false;
-                                                                            } else {
-                                                                            }
-                                                                            $orderColor = null;
-                                                                            if ($matchedItem) {
-                                                                                if (
-                                                                                    in_array($status, [
-                                                                                        'paid',
-                                                                                        'confirmed',
-                                                                                    ])
-                                                                                ) {
-                                                                                    $orderColor = '#4e6b4c';
-                                                                                } elseif ($status === 'deposit') {
-                                                                                    $orderColor = '#3b82f6';
-                                                                                } elseif ($status === 'pending') {
-                                                                                    $orderColor = '#f97316';
-                                                                                } else {
-                                                                                    $orderColor = '#94a3b8';
-                                                                                }
-                                                                            }
-
-                                                                            if (
-                                                                                $isSelectable &&
-                                                                                $date['day'] === 'Hôm nay'
-                                                                            ) {
-                                                                                $slot_start_time =
-                                                                                    $timeSlot['start_time'];
-                                                                                $slot_end_time = $timeSlot['end_time'];
-
-                                                                                $now = \Carbon\Carbon::now();
-
-                                                                                $slotStartDateTime = \Carbon\Carbon::createFromFormat(
-                                                                                    'd-m-Y H:i:s',
-                                                                                    $date['date'] .
-                                                                                        ' ' .
-                                                                                        $slot_start_time,
-                                                                                );
-                                                                                $slotEndDateTime = \Carbon\Carbon::createFromFormat(
-                                                                                    'd-m-Y H:i:s',
-                                                                                    $date['date'] .
-                                                                                        ' ' .
-                                                                                        $slot_end_time,
-                                                                                );
-
-                                                                                if (
-                                                                                    $slotEndDateTime->lt(
-                                                                                        $slotStartDateTime,
-                                                                                    )
-                                                                                ) {
-                                                                                    $slotEndDateTime->addDay();
-                                                                                }
-
-                                                                                if ($now->gte($slotEndDateTime)) {
-                                                                                    $isSelectable = false;
-                                                                                    $classes .= ' past-time';
-                                                                                }
-                                                                            }
-                                                                            $realRoomTimeSlot = null;
-                                                                            foreach ($product->roomTimeSlots as $rts) {
-                                                                                if (
-                                                                                    $rts->timeslot_id ==
-                                                                                    $timeSlot['timeslot_id']
-                                                                                ) {
-                                                                                    $realRoomTimeSlot = $rts;
-                                                                                    break;
-                                                                                }
-                                                                            }
-
-                                                                            if (!$realRoomTimeSlot) {
-                                                                                $realRoomTimeSlot = (object) [
-                                                                                    'price' => $price,
-                                                                                    'promotions' => collect(
-                                                                                        $timeSlot['promotions'] ?? [],
-                                                                                    ),
-                                                                                    'settings' => null,
-                                                                                    'timeSlot' => (object) [
-                                                                                        'start_time' =>
-                                                                                            $timeSlot['start_time'],
-                                                                                        'end_time' =>
-                                                                                            $timeSlot['end_time'],
-                                                                                    ],
-                                                                                ];
-                                                                            }
-
-                                                                            // --- Kiểm tra blocked dates ---
-                                                                            $rtsSettings = is_array(
-                                                                                $realRoomTimeSlot->settings,
-                                                                            )
-                                                                                ? $realRoomTimeSlot->settings
-                                                                                : json_decode(
-                                                                                        $realRoomTimeSlot->settings,
-                                                                                        true,
-                                                                                    ) ?? [];
-                                                                            $blockedDates =
-                                                                                $rtsSettings['blocked_dates'] ?? [];
-                                                                            $slotDateYmd = $date[
-                                                                                'carbon_date'
-                                                                            ]->toDateString();
-                                                                            if (in_array($slotDateYmd, $blockedDates)) {
-                                                                                $isSelectable = false;
-                                                                                $classes .= ' blocked';
-                                                                            }
-
-                                                                            // --- Đang bị ADMIN giữ chỗ real-time (xem TimeslotHoldService) ---
-                                                                            // hiển thị MỜ (giống hệt cách 'blocked'/'booked' đã làm ở trên,
-                                                                            // dùng chung style opacity:0.6 + pointer-events:none bên dưới),
-                                                                            // KHÔNG phải hoàn toàn ẩn — khách vẫn thấy khung giờ tồn tại,
-                                                                            // chỉ tạm thời không bấm được.
-                                                                            $heldByName = null;
-                                                                            if ($isSelectable && isset($realRoomTimeSlot->id)) {
-                                                                                $activeHold = $this->getActiveHoldsMap()[
-                                                                                    $realRoomTimeSlot->id . '|' . $slotDateYmd
-                                                                                ] ?? null;
-                                                                                if ($activeHold) {
-                                                                                    $isSelectable = false;
-                                                                                    $classes .= ' held';
-                                                                                    $heldByName =
-                                                                                        $activeHold->user->fullname ??
-                                                                                        $activeHold->user->email ??
-                                                                                        'nhân viên';
-                                                                                }
-                                                                            }
-
-                                                                            $priceData = $this->calculateSlotPrice(
-                                                                                $realRoomTimeSlot,
-                                                                                $date['carbon_date']->format('Y-m-d'),
-                                                                                $timeSlot['start_time'],
-                                                                            );
-                                                                            $finalPrice = $priceData['final_price'];
-                                                                            $originalPrice =
-                                                                                $priceData['original_price'];
-                                                                            $priceAfterIncrease =
-                                                                                $priceData['price_after_increase'];
-                                                                            $basePrice = $priceData['original_price']; // ⭐ CẦN CÓ
-                                                                            $slotIncreaseAmount =
-                                                                                $priceData['increase_amount'] ?? 0; // ⭐ CẦN CÓ
-                                                                            $promoDiscount =
-                                                                                $priceData['total_discount'];
-                                                                            $hasPromotion = $priceData['has_promotion'];
-                                                                            $isIncrease = $priceData['is_increase'];
-                                                                            $activePromotions =
-                                                                                $priceData['promotions'] ?? [];
-
-                                                                            $hasDiscountPromotion = false;
-                                                                            $hasIncreasePromotion = false;
-                                                                            $discountPromotions = [];
-                                                                            $increasePromotions = [];
-                                                                            foreach ($activePromotions as $promo) {
-                                                                                if (
-                                                                                    in_array($promo->type, [
-                                                                                        'percentage',
-                                                                                        'fixed',
-                                                                                    ])
-                                                                                ) {
-                                                                                    $hasDiscountPromotion = true;
-                                                                                    $discountPromotions[] = $promo;
-                                                                                }
-                                                                                if (
-                                                                                    in_array($promo->type, [
-                                                                                        'increase_percentage',
-                                                                                        'increase_fixed',
-                                                                                    ])
-                                                                                ) {
-                                                                                    $hasIncreasePromotion = true;
-                                                                                    $increasePromotions[] = $promo;
-                                                                                }
-                                                                            }
-                                                                            $showPromotion = $hasDiscountPromotion;
-                                                                            if ($showPromotion) {
-                                                                                $classes .= ' promo';
-                                                                            }
-
-                                                                            if (
-                                                                                $hasIncreasePromotion &&
-                                                                                !$hasDiscountPromotion
-                                                                            ) {
-                                                                                $classes .= ' promo-increase';
-                                                                            }
-
-                                                                            $displayPromotion =
-                                                                                $increasePromotions[0] ?? null;
-
-                                                                            $timeslotStatus = $status;
-                                                                        @endphp
-
-                                                                        <div class="pd-dt-slot-cell">
-                                                                            <div class="w-full selectable {{ $classes }}"
-                                                                                :class="selectedSlots.some(slot => slot
-                                                                                    .key === '{{ $date['carbon_date']->format('Y-m-d') }}-{{ $timeSlot['timeslot_id'] }}'
-                                                                                ) ? 'active' : ''"
-                                                                                style="{{ !$isSelectable ? 'pointer-events: none; opacity: 0.6;' : 'cursor: pointer;' }}"
-                                                                                data-room-id="{{ $product['id'] }}"
-                                                                                data-timeslot-id="{{ $timeSlot['timeslot_id'] }}"
-                                                                                data-iso-date="{{ $date['carbon_date']->format('Y-m-d') }}"
-                                                                                x-on:click="toggleSlot(
-                                                                '{{ $date['carbon_date']->format('Y-m-d') }}',
-                                                                '{{ $timeSlot['timeslot_id'] }}',
-                                                                '{{ $finalPrice }}',
-                                                                '{{ $priceAfterIncrease }}',
-                                                                '{{ $basePrice }}',
-                                                                '{{ $slotIncreaseAmount }}',
-                                                                '{{ $promoDiscount }}',
-                                                                '{{ \Carbon\Carbon::parse($timeSlot['start_time'])->format('H:i') }}',
-                                                                '{{ \Carbon\Carbon::parse($timeSlot['end_time'])->format('H:i') }}',
-                                                                '{{ $timeslotStatus }}',
-                                                                '{{ $product['id'] }}',
-                                                                @js($product['name']),
-                                                                @js($timeSlot['timeslot_label']),
-                                                                '{{ $timeSlot['over_night'] ?? 0 }}'
-                                                             )">
-
-                                                                                {!! ($isSelectable && $finalPrice > 0) ? '<span class="bk-price">' . e(\Modules\BladeThemeV1\Livewire\Book::shortPrice($finalPrice)) . '</span>' : '' !!}
-
-                                                                                @if (str_contains($classes, 'held'))
-                                                                                    <div class="lock-icon" title="Đang được {{ $heldByName }} xử lý cho 1 đơn khác">
-                                                                                        <svg viewBox="0 0 24 24" fill="none"
-                                                                                            stroke="currentColor" stroke-width="2"
-                                                                                            stroke-linecap="round" stroke-linejoin="round">
-                                                                                            <rect x="4" y="11" width="16" height="9" rx="2" />
-                                                                                            <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-                                                                                        </svg>
-                                                                                    </div>
-                                                                                @endif
-
-                                                                                @if ($hasIncreasePromotion && $displayPromotion && $displayPromotion->image)
-                                                                                    <div
-                                                                                        class="promotion-corner-image">
-                                                                                        <img src="{{ asset('storage/' . $displayPromotion->image) }}"
-                                                                                            alt="{{ $displayPromotion->name }}"
-                                                                                            class="corner-img">
-                                                                                    </div>
-                                                                                @endif
-
-                                                                                @if (!($isSelectable && $finalPrice > 0) && $hasIncreasePromotion && $displayPromotion && $displayPromotion->lable_client)
-                                                                                    <div
-                                                                                        class="promotion-center-label">
-                                                                                        {{ $displayPromotion->lable_client }}
-                                                                                    </div>
-                                                                                @endif
-                                                                            </div>
-                                                                        </div>
+                                                                        @php $pdK = $date['carbon_date']->format('Y-m-d') . '-' . $timeSlot['timeslot_id']; $pdC = $pdCells[$pdK]; @endphp
+                                                                        <div class="pd-dt-slot-cell"><div class="w-full selectable{{ $pdC['cls'] }}" :class="isSel('{{ $pdK }}')" style="{{ $pdC['style'] }}" data-room-id="{{ $product['id'] }}" data-timeslot-id="{{ $timeSlot['timeslot_id'] }}" data-iso-date="{{ $date['carbon_date']->format('Y-m-d') }}" @click="pick('{{ $pdK }}')">{!! $pdC['inner'] . $pdC['desk'] !!}</div></div>
                                                                     @endforeach
                                                                 </div>
                                                             @endforeach
