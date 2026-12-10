@@ -823,13 +823,16 @@
          (cũng được tái sử dụng ở product/search.blade.php và livewire/product-detail.blade.php) —
          sửa giao diện thì sửa ở đó, không lặp lại markup riêng cho từng trang. --}}
     @if (request()->is('/'))
+        {{-- Danh sách chi nhánh homestay Cần Thơ + giá tham khảo, mở sẵn (trang chủ là trang đích của "homestay cần thơ"). --}}
+        <x-bladethemev1::home.branch-cards />
+
         {{-- Các khối giới thiệu bên dưới thu gọn thành từng mục đóng/mở (components/seo-content/collapse,
              cùng kiểu với FAQ) để trang chủ mobile không bị kéo dài — nội dung vẫn render sẵn trong HTML. --}}
         <section class="py-6 sm:py-8 bg-white">
             <div class="w-full max-w-7xl mx-auto px-4 sm:px-6 space-y-3">
                 <x-bladethemev1::seo-content.collapse title="Về 365 Home">
                     <p class="text-sm sm:text-base text-gray-600 leading-relaxed">
-                        365 Home là hệ thống homestay tự check-in tại Cần Thơ: khách đặt phòng online, nhận
+                        365 Home là hệ thống homestay Cần Thơ tự check-in: khách đặt phòng online, nhận
                         mã và tự mở cửa bằng khoá thông minh, không cần lễ tân. Bên cạnh homestay, 365 Home
                         còn có khách sạn, nhà nghỉ, villa, căn hộ và mini house, hỗ trợ đặt theo giờ, qua đêm
                         hoặc theo ngày với giá rẻ, minh bạch, xem trước trên lịch đặt phòng. Chi nhánh 365 Home
@@ -947,7 +950,8 @@
             ['q' => 'Homestay tự check-in là gì?', 'a' => 'Là hình thức lưu trú không cần lễ tân: khách đặt và thanh toán trực tuyến, nhận mã mở cửa rồi tự vào phòng bằng khoá thông minh trong khung giờ đã đặt.'],
             ['q' => 'Đặt phòng qua đêm tại 365 Home như thế nào?', 'a' => 'Trên lịch đặt phòng, chọn khung giờ có biểu tượng mặt trăng (Qua đêm) của phòng muốn ở, sau đó đăng nhập và thanh toán trực tuyến để nhận mã mở cửa.'],
             ['q' => 'Giờ nhận và trả phòng khi đặt theo ngày là mấy giờ?', 'a' => 'Khi đặt theo ngày, khách nhận phòng từ 14:00 và trả phòng trước 12:00 trưa của ngày trả phòng.'],
-            ['q' => '365 Home có phòng ở những khu vực nào tại Cần Thơ?', 'a' => 'Các chi nhánh hiện có nằm tại quận Ninh Kiều, Cần Thơ, gồm khu vực đường Xuân Thủy (phường An Bình), đường Trần Nam Phú và đường 30 Tháng 4 (phường Tân An). Danh sách chi nhánh và lịch trống được cập nhật trên trang chủ.'],
+            ['q' => 'Giá homestay Cần Thơ ở 365 Home bao nhiêu?', 'a' => 'Giá thuê theo khung giờ thường từ ' . (\Modules\BladeThemeV1\Support\HomeBranchCards::vnd(\Modules\BladeThemeV1\Support\HomeBranchCards::lowestPrice()) ?: 'mức niêm yết trên lịch') . ', tuỳ phòng, khung giờ và ngày đặt (cuối tuần, ngày lễ có thể khác). Giá chính xác của từng khung giờ hiển thị trên lịch đặt phòng trước khi thanh toán.'],
+            ['q' => 'Homestay Cần Thơ của 365 Home nằm ở khu vực nào?', 'a' => 'Các chi nhánh hiện có nằm tại quận Ninh Kiều, Cần Thơ, gồm khu vực đường Xuân Thủy (phường An Bình), đường Trần Nam Phú và đường 30 Tháng 4 (phường Tân An). Danh sách chi nhánh và lịch trống được cập nhật trên trang chủ.'],
             ['q' => 'Liên hệ 365 Home bằng cách nào?', 'a' => 'Khách có thể liên hệ qua hotline +84 939 174 365, email 365home.cantho@gmail.com hoặc các kênh mạng xã hội chính thức của 365 Home.'],
         ])
         <section class="pt-2 pb-6 sm:pb-8 bg-white">

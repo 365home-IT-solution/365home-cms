@@ -1159,7 +1159,10 @@ class BladeThemeV1Controller extends Controller
         $noscriptQuery = Product::where(['is_activated' => true, 'is_in_stock' => true, 'type' => 'simple'])
             ->activeBranch()
             ->with(['categories:id,slug,parent_id', 'roomType:id,slug'])
-            ->select(['id', 'name', 'slug', 'price', 'room_type_id']);
+            ->select(['id', 'name', 'slug', 'price', 'room_type_id'])
+            // products.price của phòng luôn = 0 (giá thật nằm ở room_time_slots) → noscript từng in "0đ" cho
+            // mọi phòng. Lấy giá thấp nhất của khung giờ thường, cùng nguồn với AggregateOffer ở trang phòng.
+            ->withMin(['roomTimeSlots as slot_low_price' => fn ($q) => $q->whereNull('date')->where('price', '>', 0)], 'price');
 
         if ($type) {
             $typeDbSlug = BranchBookConfig::typeDbSlugFromUrl($type);
@@ -1189,7 +1192,7 @@ class BladeThemeV1Controller extends Controller
 
             return [
                 'name'  => $room->name,
-                'price' => (float) $room->price,
+                'price' => (float) ($room->slot_low_price ?: $room->price),
                 'url'   => url('/' . $loc['type_url_slug'] . '/' . $loc['province_slug'] . '/' . $loc['branch_slug'] . '/' . $room->slug . '/'),
             ];
         })->filter()->values();

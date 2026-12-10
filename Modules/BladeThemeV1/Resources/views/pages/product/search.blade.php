@@ -33,7 +33,9 @@
         {{-- Trang đích SEO (LandingPages): bộ lọc không nằm trên URL — search-results.js đọc từ đây. --}}
         <script>window.__searchPreset = @json(['type' => $landing['type'], 'location' => $landing['location']]);</script>
     @else
-        <h1 class="sr-only">Tìm kiếm phòng</h1>
+        {{-- H1 theo loại hình + khu vực (vd "Homestay tại Thành phố Cần Thơ") thay cho "Tìm kiếm phòng" chung chung —
+             trang /{type}/{location} là trang đích SEO cho từ khoá đặt phòng theo khu vực. --}}
+        <h1 class="sr-only">{{ ($typeNameDisplay || $province) ? trim(($typeNameDisplay ?: 'Phòng') . ' tại ' . $locationName) : 'Tìm kiếm phòng' }}</h1>
     @endif
 
     <link rel="stylesheet" href="{{ asset('css/search-page.min.css') }}?v={{ filemtime(public_path('css/search-page.min.css')) }}">
@@ -54,7 +56,7 @@
                         <li>
                             <a href="{{ $room['url'] }}" class="block p-4 rounded-xl border border-gray-200">
                                 <span class="block font-semibold text-gray-900">{{ $room['name'] }}</span>
-                                <span class="block text-sm text-gray-500">{{ number_format($room['price']) }}đ</span>
+                                @if ($room['price'] > 0)<span class="block text-sm text-gray-500">Giá từ {{ number_format($room['price'], 0, ',', '.') }}đ</span>@endif
                             </a>
                         </li>
                     @endforeach
@@ -148,7 +150,7 @@
     <section class="py-8 sm:py-10 bg-white">
         <div class="w-full max-w-7xl mx-auto px-4 sm:px-6">
             <div class="rounded-3xl bg-gray-50 border border-gray-100 p-6 sm:p-8">
-                <h2 class="text-2xl font-bold text-gray-900 mb-3">{{ $typeLabel }} tại {{ $locationLabel }}</h2>
+                <h2 class="text-2xl font-bold text-gray-900 mb-3">Đặt {{ $typeLower }} tại {{ $locationLabel }} theo giờ, theo ngày</h2>
                 <p class="text-gray-600 leading-relaxed max-w-3xl">
                     365 Home cung cấp đa dạng lựa chọn {{ $typeLower }} tại {{ $locationLabel }}, hỗ trợ đặt
                     theo giờ hoặc theo ngày tuỳ nhu cầu.
@@ -158,6 +160,10 @@
                     cập nhật giá và tình trạng phòng trống theo thời gian thực ngay trên trang tìm kiếm.
                     Toàn bộ quy trình xem giá, chọn khung giờ và đặt phòng đều thực hiện trực tiếp trên
                     website hoặc ứng dụng di động 365 Home, không cần gọi điện đặt trước.
+                    @if ($province && str_contains($province->slug, 'can-tho'))
+                        Xem tổng quan các chi nhánh, bảng giá và cách tự check-in tại trang
+                        <a href="{{ url('/') }}" class="text-teal-700 font-semibold underline">homestay Cần Thơ 365 Home</a>.
+                    @endif
                 </p>
             </div>
         </div>
