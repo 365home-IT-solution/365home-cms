@@ -63,8 +63,10 @@
                             <path stroke-linecap="round" stroke-linejoin="round"
                                   d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
                         </svg>
-                        <span class="text-sm font-medium">Ngày tạo: {{ \Carbon\Carbon::parse($post->created_at)->format('d/m/Y') }}</span>
-                        @if ($post->updated_at && !$post->updated_at->isSameDay($post->created_at))
+                        {{-- Ngày đăng = ngày lên lịch xuất bản (Post::display_date), không phải ngày tạo nháp. "Cập nhật" chỉ hiện khi
+                             bài được sửa SAU ngày đăng (sửa trước giờ lên lịch thì không tính). --}}
+                        <time datetime="{{ $post->display_date?->toIso8601String() }}" class="text-sm font-medium">Ngày đăng: {{ $post->display_date?->format('d/m/Y') }}</time>
+                        @if ($post->updated_at && $post->display_date && $post->updated_at->gt($post->display_date) && !$post->updated_at->isSameDay($post->display_date))
                             <span class="text-sm font-medium">· Cập nhật: {{ $post->updated_at->format('d/m/Y') }}</span>
                         @endif
                         @if ($authorName = trim((string) ($post->user?->fullname ?? $post->user?->name ?? '')))

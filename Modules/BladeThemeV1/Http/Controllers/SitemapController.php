@@ -54,7 +54,7 @@ class SitemapController extends Controller
         }
 
         // 2. Bài viết đã xuất bản
-        $posts = Post::where('status', 'published')
+        $posts = Post::publiclyVisible()
             ->select(['slug', 'updated_at', 'published_at'])
             ->latest('updated_at')
             ->get();

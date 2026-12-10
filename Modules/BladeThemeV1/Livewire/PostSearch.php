@@ -20,13 +20,13 @@ class PostSearch extends Component
         $this->isOpen = strlen($this->searchQuery) >= 1;
 
         if ($this->isOpen) {
-            $this->searchResults = Post::where('status', 'published')
+            $this->searchResults = Post::publiclyVisible()
                 ->where(function ($query) {
                     $query->where('title', 'like', '%' . $this->searchQuery . '%')
                         ->orWhere('content', 'like', '%' . $this->searchQuery . '%');
                 })
                 ->with(['categories', 'media'])
-                ->latest()
+                ->latestPublished()
                 ->limit(10)
                 ->get();
         } else {

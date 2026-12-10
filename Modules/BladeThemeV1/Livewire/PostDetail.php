@@ -58,7 +58,7 @@ class PostDetail extends Component
 
     public function fetchPost()
     {
-        $query = Post::with(['tags', 'categories', 'media', 'user'])->where('status', 'published');
+        $query = Post::with(['tags', 'categories', 'media', 'user'])->publiclyVisible();
 
         if (isset($this->config['category'])) {
             $categoryIds = json_decode($this->config['category'], true);
@@ -86,7 +86,7 @@ class PostDetail extends Component
         // nhanh bị đẩy khỏi mọi related-posts trên toàn site, trở thành orphan page (0-1 backlink
         // nội bộ, SEO audit flag). Random cho mọi bài cùng danh mục cơ hội xuất hiện như nhau.
         $categoryPosts = Post::with(['tags', 'categories', 'media'])
-            ->where('status', 'published')
+            ->publiclyVisible()
             ->where('id', '!=', $this->post->id)
             ->whereHas('categories', function ($q) use ($categoryIds) {
                 $q->whereIn('categories.id', $categoryIds);
@@ -100,7 +100,7 @@ class PostDetail extends Component
         $tagPosts = collect();
         if ($remainingCount > 0) {
             $tagPosts = Post::with(['tags', 'categories', 'media'])
-                ->where('status', 'published')
+                ->publiclyVisible()
                 ->where('id', '!=', $this->post->id)
                 ->whereHas('tags', function ($q) use ($tagIds) {
                     $q->whereIn('tags.id', $tagIds);

@@ -294,7 +294,8 @@ class BladeThemeV1Controller extends Controller
 
     public function postDetail($slug)
     {
-        $post = Post::with(['user', 'categories'])->where('slug', $slug)->first();
+        // publiclyVisible(): bài nháp hoặc đã lên lịch nhưng chưa tới giờ đăng không được lộ qua URL trực tiếp.
+        $post = Post::with(['user', 'categories'])->publiclyVisible()->where('slug', $slug)->first();
 
         if (!$post) {
             abort(404);

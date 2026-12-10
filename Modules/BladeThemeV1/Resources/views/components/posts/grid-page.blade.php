@@ -30,7 +30,7 @@
                         class="absolute inset-0 w-full h-full to-bg-black-10 bg-gradient-to-tr from-transparent via-transparent to-black/60">
                 </div>
                 {{-- Hiển thị nút "Mới" nếu bài viết được đăng trong vòng 7 ngày gần nhất --}}
-                @if (now()->diffInDays($post->created_at) <= 7)
+                @if (now()->diffInDays($post->display_date) <= 7)
                     <!-- Thay 7 bằng số ngày bạn muốn coi là mới -->
                     <button
                             class="!absolute top-4 right-4 h-8 max-h-[32px] w-8 max-w-[32px] select-none rounded-full text-center align-middle font-sans text-xs font-medium uppercase text-red-500 transition-all hover:bg-red-500/10 active:bg-red-500/30 disabled:pointer-events-none disabled:opacity-50 disabled:shadow-none">
@@ -52,7 +52,7 @@
                 <p class="text-xs text-gray-400 font-semibold">{{ $post->user->name }}</p>
                 <div class="text-end text-sm text-gray-500">
                     <i class="fas fa-calendar-alt mr-2"></i>
-                    {{ $post->created_at->format('d-m-Y') }}
+                    {{ $post->display_date->format('d-m-Y') }}
                 </div>
             </div>
         </a>

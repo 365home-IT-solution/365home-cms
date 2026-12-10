@@ -26,7 +26,7 @@
                             d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z">
                         </path>
                     </svg>
-                    {{ \Carbon\Carbon::parse($post->created_at)->setTimezone('Asia/Ho_Chi_Minh')->locale('vi')->translatedFormat('d F, Y - H:i') }}
+                    {{ \Carbon\Carbon::parse($post->display_date)->setTimezone('Asia/Ho_Chi_Minh')->locale('vi')->translatedFormat('d F, Y - H:i') }}
                 </div>
 
                 <p class="text-gray-600 text-sm line-clamp-2">

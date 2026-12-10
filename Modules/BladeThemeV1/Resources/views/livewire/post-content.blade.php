@@ -7,7 +7,7 @@
                 <div class="flex flex-wrap items-center text-sm text-gray-600 mb-4">
                     <span class="mr-4">
                         <i class="far fa-calendar-alt mr-1"></i>
-                        {{ \Carbon\Carbon::parse($post->created_at)->format('d/m/Y H:i') }}
+                        {{ \Carbon\Carbon::parse($post->display_date)->format('d/m/Y H:i') }}
                     </span>
                 </div>
 

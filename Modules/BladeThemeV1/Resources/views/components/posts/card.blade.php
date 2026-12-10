@@ -25,8 +25,8 @@
                     {{ Str::limit(strip_tags($post->summary), 90, '...') }}
                 </p>
 
-                <time datetime="{{ $post->created_at->toIso8601String() }}" class="mt-2 block text-xs text-gray-400">
-                    {{ $post->created_at->format('d-m-Y') }}
+                <time datetime="{{ $post->display_date->toIso8601String() }}" class="mt-2 block text-xs text-gray-400">
+                    {{ $post->display_date->format('d-m-Y') }}
                 </time>
             </div>
         </a>

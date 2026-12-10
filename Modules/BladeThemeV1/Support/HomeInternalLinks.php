@@ -65,9 +65,9 @@ class HomeInternalLinks
 
     private static function posts(): array
     {
-        return Post::where('status', 'published')
+        return Post::publiclyVisible()
             ->with('media')
-            ->latest('published_at')
+            ->latestPublished()
             ->latest('id')
             ->limit(12)
             ->get(['id', 'title', 'slug', 'summary', 'published_at', 'created_at'])

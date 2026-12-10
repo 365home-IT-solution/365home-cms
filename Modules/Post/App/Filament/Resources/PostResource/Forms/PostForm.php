@@ -284,12 +284,16 @@ class PostForm
 
     private static function postImageField(): mixed
     {
+        // defaultItems(1) chỉ tạo sẵn ô tải ảnh khi TẠO bài trong admin. Bài đưa vào bằng import SQL chưa có
+        // media nào → mở sửa thì repeater rỗng, mà addable(false) giấu nút thêm → không có chỗ tải ảnh chính
+        // (và minItems(1) chặn luôn nút Lưu). Bật lại nút thêm; maxItems(1) để Filament tự ẩn nút khi đã có ảnh.
         return MediaManagerInput::make('Ảnh chính')
             ->label(__('post::post.form.label.post_image'))
             ->schema([])
             ->defaultItems(1)
             ->minItems(1)
-            ->addable(false);
+            ->maxItems(1)
+            ->addActionLabel('Thêm ảnh chính');
     }
 
     private static function seoTitleField(): TextInput

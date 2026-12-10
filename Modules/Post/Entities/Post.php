@@ -3,6 +3,7 @@
 namespace Modules\Post\Entities;
 
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -88,6 +89,37 @@ class Post extends Model implements HasMedia
                 url('/bai-viet/' . $post->slug),
             ])->afterCommit();
         });
+    }
+
+    /**
+     * Ngày hiển thị cho khách (thẻ bài, trang chi tiết, sắp xếp "Mới nhất"): ngày LÊN LỊCH xuất bản.
+     * Bài tạo trước rồi lên lịch đăng sau có created_at là ngày tạo nháp — hiện ngày đó là sai.
+     * Bài cũ không có published_at thì lùi về created_at.
+     */
+    public function getDisplayDateAttribute(): ?\Illuminate\Support\Carbon
+    {
+        return $this->published_at ?? $this->created_at;
+    }
+
+    /** Bài khách được thấy: đã xuất bản VÀ đã tới giờ lên lịch (published_at trống = đăng ngay). */
+    public function scopePubliclyVisible(Builder $query): Builder
+    {
+        return $query->where($this->qualifyColumn('status'), 'published')
+            ->where(function (Builder $q) {
+                $q->whereNull($this->qualifyColumn('published_at'))
+                    ->orWhere($this->qualifyColumn('published_at'), '<=', now());
+            });
+    }
+
+    /** Sắp xếp mới nhất theo ngày đăng (lên lịch), bài cũ không có published_at thì theo ngày tạo. */
+    public function scopeLatestPublished(Builder $query): Builder
+    {
+        // wrap() qua grammar để có tiền tố bảng (cms_) và dấu `…` — orderByRaw không tự thêm tiền tố.
+        $grammar = $query->getQuery()->getGrammar();
+
+        return $query->orderByRaw(
+            'COALESCE('.$grammar->wrap($this->qualifyColumn('published_at')).', '.$grammar->wrap($this->qualifyColumn('created_at')).') DESC'
+        );
     }
 
     // Normalize seo_keywords: DB may store JSON array or comma string → always return comma string

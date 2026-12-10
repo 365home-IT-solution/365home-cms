@@ -3,7 +3,7 @@
         <div class="h-full flex flex-col">
             <a href="{{ route('post.detail', ['slug' => $post->slug]) }}" class="h-full flex flex-col">
                 <div class="relative rounded-t">
-                    @if (now()->diffInDays($post->created_at) <= 7)
+                    @if (now()->diffInDays($post->display_date) <= 7)
                         <div class="absolute top-2 right-2 z-10 inline-block select-none whitespace-nowrap rounded-lg bg-primary py-2 px-3.5 align-baseline font-sans text-xs font-bold uppercase leading-none text-white">
                             <div class="mt-px">Mới</div>
                         </div>
@@ -67,7 +67,7 @@
                         <p class="text-xs text-gray-500 font-semibold">Tác giả: {{ $post->user->name }}</p>
                         <div class="text-end text-sm text-gray-600">
                             <i class="fas fa-calendar-alt mr-1"></i>
-                            {{ $post?->created_at->format('d-m-Y') }}
+                            {{ $post?->display_date->format('d-m-Y') }}
                         </div>
                     </div>
                 </div>

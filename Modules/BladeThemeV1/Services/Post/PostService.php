@@ -44,7 +44,7 @@ class PostService
 
         $query = $this->applyExcludeCategory($query, 'uncategories');
 
-        return $query->limit($limit)->get();
+        return $query->latestPublished()->limit($limit)->get();
     }
 
     /**
@@ -59,7 +59,7 @@ class PostService
 
         $query = $this->applyGridFilters($query, $config);
 
-        return $query->latest()->paginate($config['per_page'] ?? 8);
+        return $query->latestPublished()->paginate($config['per_page'] ?? 8);
     }
 
     /**
@@ -78,7 +78,7 @@ class PostService
 
         $query = $this->applyGridFilters($query, $config);
 
-        return $query->latest()->limit($limit)->get();
+        return $query->latestPublished()->limit($limit)->get();
     }
 
     /**
@@ -89,10 +89,7 @@ class PostService
     protected function baseQuery(): Builder
     {
         return Post::with(['tags', 'categories', 'media'])
-            ->where('status', '=', 'published')->where(function($query) {
-                $query->whereNull('published_at')
-                    ->orWhere('published_at', '<=', now());
-            })
+            ->publiclyVisible()
             ->whereHas('categories', function($q) {
                 $q->where('status', 1);
             });
@@ -144,8 +141,8 @@ class PostService
         return match ($sortBy) {
             'A-Z' => $query->orderBy('title', 'asc'),
             'Z-A' => $query->orderBy('title', 'desc'),
-            'newest' => $query->latest(),
-            default => $query->latest(),
+            'newest' => $query->latestPublished(),
+            default => $query->latestPublished(),
         };
     }
 
