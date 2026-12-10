@@ -138,6 +138,8 @@
                 <a href="{{ url('/homestay-tu-check-in-can-tho') }}" class="rounded-full border border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-700 hover:border-gray-500">Homestay tự check-in tại Cần Thơ</a>
                 <a href="{{ url('/homestay-ninh-kieu') }}" class="rounded-full border border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-700 hover:border-gray-500">Homestay Ninh Kiều, Cần Thơ</a>
                 <a href="{{ url('/huong-dan-tu-check-in') }}" class="rounded-full border border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-700 hover:border-gray-500">Hướng dẫn tự check-in</a>
+                <a href="{{ url('/bai-viet/homestay-can-tho') }}" class="rounded-full border border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-700 hover:border-gray-500">Cẩm nang homestay Cần Thơ</a>
+                <a href="{{ url('/bai-viet/homestay-theo-gio-can-tho') }}" class="rounded-full border border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-700 hover:border-gray-500">Homestay theo giờ phù hợp với ai?</a>
                 <a href="{{ url('/') }}" class="rounded-full border border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-700 hover:border-gray-500">Trang chủ 365 Home</a>
         </nav>
     </div>

@@ -9,6 +9,7 @@ use App\Models\Customer;
 use App\Models\Event;
 use App\Models\Province;
 use App\Models\User;
+use App\Observers\AdditionServiceObserver;
 use App\Observers\AppPageObserver;
 use App\Observers\AskUserObserver;
 use App\Observers\BannerObserver;
@@ -93,6 +94,7 @@ class EventServiceProvider extends ServiceProvider
         Event::observe(EventObserver::class);
         AskUser::observe(AskUserObserver::class);
         AppPage::observe(AppPageObserver::class);
+        \Modules\BladeThemeV1\App\Models\AdditionService::observe(AdditionServiceObserver::class);
 
         // Đối tác tạo phòng / chi nhánh / dịch vụ đi kèm → báo Super Admin, xem App\Services\PartnerCatalogNotifier.
         $this->app->singleton(\App\Services\PartnerCatalogNotifier::class);

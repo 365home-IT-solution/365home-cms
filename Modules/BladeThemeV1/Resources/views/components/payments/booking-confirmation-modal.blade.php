@@ -60,6 +60,7 @@
         <img
             x-show="loyaltyCount === 1"
             src="{{ asset('storage/ss10.gif') }}"
+            loading="lazy"
             alt="Giảm 10%"
             class="w-full h-auto block"
             style="display:none;">
@@ -68,6 +69,7 @@
         <img
             x-show="loyaltyCount >= 2"
             src="{{ asset('storage/ss5.gif') }}"
+            loading="lazy"
             alt="Giảm 5%"
             class="w-full h-auto block"
             style="display:none;">

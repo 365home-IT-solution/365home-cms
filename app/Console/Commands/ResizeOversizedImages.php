@@ -15,6 +15,7 @@ use Modules\AppPage\App\Models\AppPage;
 use Modules\AppPage\App\Models\Banner;
 use Modules\AppPage\App\Models\PopupImage;
 use Modules\Category\Entities\Category;
+use Modules\BladeThemeV1\App\Models\AdditionService;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
 
 // Hạ kích thước ảnh gốc ĐÃ CÓ SẴN xuống 1440px cạnh dài (đè lên chính file, không đổi URL/DB) —
@@ -27,7 +28,7 @@ use Spatie\MediaLibrary\MediaCollections\Models\Media;
 // width/height (không phải việc của lệnh này — product qua medialibrary, không phải file anh em).
 class ResizeOversizedImages extends Command
 {
-    protected $signature = 'images:resize-oversized {target : product|category|banner|province|event|popup-image|app-page|ask-user}';
+    protected $signature = 'images:resize-oversized {target : product|category|banner|province|event|popup-image|app-page|ask-user|addition-service}';
     protected $description = 'Hạ kích thước ảnh gốc quá khổ xuống 1440px cạnh dài (đè lên file gốc)';
 
     public function handle(): int
@@ -41,7 +42,8 @@ class ResizeOversizedImages extends Command
             'popup-image'  => $this->resizePopupImages(),
             'app-page'     => $this->resizeAppPageIcons(),
             'ask-user'     => $this->resizeAskUserImages(),
-            default        => $this->error('target phải là product, category, banner, province, event, popup-image, app-page hoặc ask-user'),
+            'addition-service' => $this->resizeAdditionServiceImages(),
+            default        => $this->error('target phải là product, category, banner, province, event, popup-image, app-page, ask-user hoặc addition-service'),
         };
 
         return self::SUCCESS;
@@ -313,5 +315,33 @@ class ResizeOversizedImages extends Command
         $bar->finish();
         $this->newLine(2);
         $this->info("Đã resize {$done} ảnh thông báo (ask-user).");
+    }
+
+    // Ảnh dịch vụ kèm theo — chỉ cần preset thumb cho trang phòng (xem AdditionServiceObserver).
+    // Nhiều dịch vụ dùng chung 1 file (vd ảnh mặc định) nên gom path trùng lại, mỗi file xử lý 1 lần.
+    private function resizeAdditionServiceImages(): void
+    {
+        $paths = AdditionService::query()->whereNotNull('image')->pluck('image')->filter()->unique()->values();
+
+        $bar = $this->output->createProgressBar($paths->count());
+        $done = 0;
+
+        foreach ($paths as $imagePath) {
+            $bar->advance();
+            $path = Storage::disk('public')->path($imagePath);
+            if (file_exists($path)) {
+                $sizeBefore = filesize($path);
+                ResizesOversizedImage::apply($path);
+                if (filesize($path) !== $sizeBefore) {
+                    $done++;
+                }
+
+                GeneratesImagePresets::apply($path);
+            }
+        }
+
+        $bar->finish();
+        $this->newLine(2);
+        $this->info("Đã xử lý {$paths->count()} ảnh dịch vụ kèm theo ({$done} ảnh được hạ kích thước gốc).");
     }
 }

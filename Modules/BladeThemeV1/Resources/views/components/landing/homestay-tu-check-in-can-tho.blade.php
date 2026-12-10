@@ -43,6 +43,8 @@
                     Nên lưu lại mã trước khi đến để không bị gián đoạn nếu mất sóng điện thoại. Hướng dẫn chi tiết từng
                     bước có tại trang
                     <a href="{{ url('/huong-dan-tu-check-in') }}" class="text-primary hover:underline">Hướng dẫn tự check-in</a>.
+                    <a href="{{ url('/bai-viet/homestay-can-tho') }}" class="rounded-full border border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-700 hover:border-gray-500">Cẩm nang homestay Cần Thơ</a>
+                    <a href="{{ url('/bai-viet/homestay-tu-check-in-ban-can-biet') }}" class="rounded-full border border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-700 hover:border-gray-500">Homestay tự check-in là gì?</a>
                     Nếu cửa không mở hoặc gặp bất kỳ sự cố nào, hãy gọi hotline
                     <a href="tel:0939174365" class="text-primary hover:underline">0939 174 365</a> để nhân viên hỗ trợ ngay.
                 </p>

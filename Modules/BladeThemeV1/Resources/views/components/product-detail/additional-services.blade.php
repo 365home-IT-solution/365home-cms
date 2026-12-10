@@ -19,8 +19,10 @@
                 <div class="shrink-0 h-9 w-9 flex items-center justify-center text-[#222222]">
                     @if(!empty($service->image))
                         <div wire:ignore>
-                            <img src="{{ asset('storage/' . $service->image) }}"
+                            {{-- Preset thumb 240px (AdditionServiceObserver) thay ảnh gốc 417–800px; chưa sinh thì dùng ảnh gốc. --}}
+                            <img src="{{ \App\Support\ImagePresetUrls::build($service->image, 'public')['thumb'] ?? asset('storage/' . $service->image) }}"
                                  alt="{{ $service->name }}"
+                                 width="36" height="36" loading="lazy" decoding="async"
                                  class="h-9 w-9 object-contain">
                         </div>
                     @else

@@ -814,7 +814,9 @@ class BladeThemeV1Controller extends Controller
         // URL đang truy cập không khớp loại hình/khu vực/chi nhánh thật (kể cả /room/{slug}/
         // không có gì) → 301 thẳng về URL canonical duy nhất, tránh duplicate content.
         if ($loc && ($loc['type_url_slug'] !== $type || $loc['province_slug'] !== $location || $loc['branch_slug'] !== $branch)) {
-            return redirect('/' . $loc['type_url_slug'] . '/' . $loc['province_slug'] . '/' . $loc['branch_slug'] . '/' . $slug . '/', 301);
+            // Không có dấu "/" cuối: URL canonical của phòng không có "/" — thêm "/" thì RedirectTrailingSlash lại
+            // 301 thêm 1 lần nữa (chuỗi 2 redirect).
+            return redirect('/' . $loc['type_url_slug'] . '/' . $loc['province_slug'] . '/' . $loc['branch_slug'] . '/' . $slug, 301);
         }
 
         $canonicalUrl = $loc

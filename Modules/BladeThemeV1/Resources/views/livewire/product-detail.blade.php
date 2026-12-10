@@ -126,13 +126,24 @@
                          src cho bản khớp kích thước màn hình, sau sự kiện load để không tranh băng thông
                          với ảnh/CSS. wire:ignore trên iframe/video: Livewire morph không xoá src gắn bằng JS. --}}
                     <script>
+                        // Gắn src ở lần tương tác ĐẦU TIÊN (cuộn/chạm/rê chuột/gõ phím), hoặc 8s sau load nếu không
+                        // ai tương tác — cùng cách tải gtag ở layouts/master.blade.php. Trước đây gắn 300ms sau load
+                        // nên PageSpeed (không tương tác) tính cả player YouTube: ~1MB JS thừa, TBT 850ms, tổng tải
+                        // 4,8MB (đo trang phòng Pixel 2026-12-09). Poster <img> vẫn hiện ngay nên không ảnh hưởng LCP.
                         window.pdDeferSrc = window.pdDeferSrc || function (el, mq) {
+                            var events = ['scroll', 'touchstart', 'pointerdown', 'mousemove', 'keydown'];
+                            var done = false;
                             var go = function () {
+                                if (done) return;
+                                done = true;
+                                events.forEach(function (e) { removeEventListener(e, go, { passive: true }); });
                                 if (el.getAttribute('src') || !window.matchMedia(mq).matches) return;
                                 el.src = el.dataset.src;
                             };
-                            if (document.readyState === 'complete') setTimeout(go, 300);
-                            else window.addEventListener('load', function () { setTimeout(go, 300); }, { once: true });
+                            events.forEach(function (e) { addEventListener(e, go, { once: true, passive: true }); });
+                            var fallback = function () { setTimeout(go, 8000); };
+                            if (document.readyState === 'complete') fallback();
+                            else window.addEventListener('load', fallback, { once: true });
                         };
                     </script>
 
