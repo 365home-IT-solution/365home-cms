@@ -272,6 +272,28 @@ class BladeThemeV1Controller extends Controller
         return preg_match('/(?<![\p{L}\p{N}])365\s*home(?![\p{L}\p{N}])/iu', $core) ? $core : $core . ' | 365Home';
     }
 
+    /**
+     * Title tag của bài viết khi chưa nhập seo_title riêng. brandedSeoTitle() thêm " | 365Home", nhưng tiêu đề bài đã
+     * chứa "365Home" (vd "Phòng Lumen … tại 365Home", "365Home là gì?") thì giữ nguyên → title trùng H1 từng ký tự
+     * (Semrush "H1 and title tags have duplicate content", 20 bài, 12/2026). Khi đó thêm " | Blog" (bài nằm trong mục
+     * Bài viết); tiêu đề đã dài thì đổi đuôi "tại/của/ở 365Home" thành " | 365Home" để không quá ~70 ký tự.
+     */
+    private function postSeoTitle(?string $title): string
+    {
+        $title   = trim((string) $title);
+        $branded = $this->brandedSeoTitle($title);
+
+        if (mb_strtolower($branded) !== mb_strtolower($title)) {
+            return $branded;
+        }
+
+        if (mb_strlen($title) <= 63) {
+            return $title . ' | Blog';
+        }
+
+        return (string) preg_replace('/\s+(tại|của|ở)\s+365\s*home\s*$/iu', ' | 365Home', $title);
+    }
+
     // Cắt $text về tối đa $limit ký tự tại ranh giới từ (không cắt giữa chữ), thêm "…" khi có cắt.
     private function truncateAtWord(string $text, int $limit): string
     {
@@ -325,7 +347,7 @@ class BladeThemeV1Controller extends Controller
         $postTitle = $post->title ?? '';
         $seoTitle = trim((string) ($post->seo_title ?? ''));
         if ($seoTitle === '' || $seoTitle === trim($postTitle)) {
-            $seoTitle = $this->brandedSeoTitle($postTitle);
+            $seoTitle = $this->postSeoTitle($postTitle);
         }
 
         // "Mô tả SEO" của nhiều bài cũ được tự điền từ "Tóm tắt" bằng mb_substr cứng 160 ký tự
