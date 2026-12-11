@@ -348,9 +348,10 @@
            Cột này cần thêm margin-top để né khung tìm kiếm nổi đè lên banner (bottom:-25%,
            .hero-banner-form-overlay) — đã khôi phục lại theo yêu cầu, chỉ desktop (overlay chỉ
            hiện lg:block). */
+        /* 12/2026: bỏ banner + khung tìm kiếm đè banner ở desktop (ô tìm kiếm chung nằm ở đầu trang) nên bỏ
+           margin-top 90px né khung; hiện lại tiêu đề "Loại hình dịch vụ" vì giờ phía trên là khối điểm đến. */
         @media (min-width: 1024px) {
-            .hs-roomtype-heading { display: none; }
-            .hs-roomtype-col-spacing { margin-top: 90px; }
+            .hs-roomtype-col-spacing { margin-top: 0; }
         }
 
         /* Center Mode Carousel (loại hình dịch vụ + banner): slide đang active nổi bật (scale +
@@ -466,90 +467,17 @@
          hoàn toàn với thanh tìm kiếm trong header (hàng 2, header-main.blade.php) — 2 khung cùng
          hiện song song trên trang chủ, không chia sẻ state (xem skipHeaderPill ở HeroSection.php
          + _banner-form.blade.php). --}}
-    <section class="py-4 bg-white hs-banner-section-margin" x-show="(roomTypes && roomTypes.length) || (bannerSection && bannerSection.items && bannerSection.items.length)">
+    {{-- Luôn hiện (không x-show theo banner/roomTypes nữa): khung tìm kiếm + điểm đến render sẵn từ server. --}}
+    <section class="py-4 bg-white hs-banner-section-margin">
         {{-- Không còn px-4/sm:px-6 ở đây — Banner giờ full-bleed sát mép màn hình ở MỌI kích thước
              (kể cả mobile). Cột "Loại hình dịch vụ" bên dưới tự thêm lại padding riêng cho nó
              (xem Cột 2) vì vẫn cần khoảng đệm 2 bên như trước. --}}
         <div class="w-full max-w-7xl mx-auto hs-merged-grid">
 
-                {{-- Cột 1: Banner — luôn đứng trước Loại hình dịch vụ (thứ tự DOM tự nhiên, không
-                     cần đảo theo breakpoint nữa). --}}
-                {{-- Banner TẠM ẨN trên mobile (< lg) — đầu trang mobile giờ là ô tìm kiếm kiểu Agoda
-                     (components/home/mobile-search.blade.php). Request chỉ in bản mobile thì bỏ luôn
-                     banner render sẵn (ảnh eager/fetchpriority=high) để điện thoại không tải ảnh không
-                     hiện; còn lại ẩn bằng .hs-banner-col (ảnh x-for là lazy nên không tải khi bị ẩn). --}}
-                @php($criticalBanner = \App\Support\ViewportMode::rendersDesktop() ? data_get($criticalHome, 'banner.items.0') : null)
-                <div class="min-w-0 center-carousel-wrap hs-banner-col" x-show="bannerSection && bannerSection.items && bannerSection.items.length">
-                    {{-- Có banner render sẵn từ server thì KHÔNG bọc trong <template x-if>: x-if
-                         chỉ dựng DOM khi Alpine chạy xong (mobile throttled: vài giây), lúc đó banner
-                         mới chen vào đẩy cả trang xuống — nguyên nhân chính CLS 0.413 ở "Lần đầu
-                         khám phá". x-for bên trong dùng ?. / || [] vì bannerSection có thể về null
-                         nếu /api/v1/home lỗi (x-show phía trên lo phần ẩn đi). --}}
-                    @if ($criticalBanner)
-                        <div>
-                    @else
-                    <template x-if="bannerSection && bannerSection.items && bannerSection.items.length">
-                        <div>
-                    @endif
-                            <div class="swiper center-carousel" x-ref="bannerSwiperEl">
-                                <div class="swiper-wrapper">
-                                    @php($criticalBannerSrcset = collect([
-                                        data_get($criticalBanner, 'thumbnail.card') ? data_get($criticalBanner, 'thumbnail.card').' 480w' : null,
-                                        data_get($criticalBanner, 'thumbnail.medium') ? data_get($criticalBanner, 'thumbnail.medium').' 768w' : null,
-                                        data_get($criticalBanner, 'thumbnail.wide') ? data_get($criticalBanner, 'thumbnail.wide').' 1080w' : null,
-                                    ])->filter()->implode(', '))
-                                    @if ($criticalBanner)
-                                        <div class="swiper-slide">
-                                            <a @if($criticalBanner['url']) href="{{ $criticalBanner['url'] }}" @endif class="banner-card"
-                                               aria-label="{{ filled($criticalBanner['title'] ?? null) ? $criticalBanner['title'] : 'Banner ưu đãi 365Home' }}"
-                                               @unless($criticalBanner['url']) style="pointer-events:none" @endunless>
-                                                <img
-                                                    src="{{ data_get($criticalBanner, 'thumbnail.wide') ?? $criticalBanner['image_url'] }}"
-                                                    @if($criticalBannerSrcset) srcset="{{ $criticalBannerSrcset }}" @endif
-                                                    sizes="(max-width: 1023px) 100vw, 768px"
-                                                    alt="{{ filled($criticalBanner['title'] ?? null) ? $criticalBanner['title'] : 'Banner ưu đãi 365Home' }}"
-                                                    width="1000"
-                                                    height="300"
-                                                    loading="eager"
-                                                    fetchpriority="high">
-                                            </a>
-                                        </div>
-                                    @endif
-                                    <template x-for="banner in (bannerSection?.items || []).slice({{ $criticalBanner ? 1 : 0 }})" :key="'banner-' + (banner.url || banner.image_url)">
-                                        <div class="swiper-slide">
-                                            <a :href="banner.url || null" class="banner-card"
-                                               :aria-label="banner.title || 'Banner ưu đãi 365Home'"
-                                               :style="{ pointerEvents: banner.url ? 'auto' : 'none' }">
-                                                <img :src="banner.thumbnail?.wide || banner.image_url"
-                                                     :srcset="[banner.thumbnail?.card && (banner.thumbnail.card + ' 480w'), banner.thumbnail?.medium && (banner.thumbnail.medium + ' 768w'), banner.thumbnail?.wide && (banner.thumbnail.wide + ' 1080w')].filter(Boolean).join(', ')"
-                                                     sizes="(max-width: 1023px) 100vw, 768px"
-                                                     :alt="banner.title || 'Banner ưu đãi 365Home'" width="1000" height="300" loading="lazy">
-                                            </a>
-                                        </div>
-                                    </template>
-                                </div>
-                                <div class="swiper-pagination" id="hs-banner-pagination"></div>
-                            </div>
-                        </div>
-                    @unless ($criticalBanner)
-                    </template>
-                    @endunless
-                    {{-- Khung tìm kiếm nổi đè lên nửa dưới banner — instance riêng, độc lập với
-                         thanh tìm kiếm trong header (skipHeaderPill=true: không teleport pill gọn,
-                         không đồng bộ tab/trạng thái ghim với header). id dùng để header
-                         (header-main.blade.php) đo vị trí, biết khi nào đã cuộn qua khỏi khung này
-                         mới hiện thanh tìm kiếm riêng của header. --}}
-                    <div id="hero-banner-search-overlay" class="hidden lg:block hero-banner-form-overlay">
-                        {{-- Khung này chỉ hiện từ lg trở lên — điện thoại không in (xem App\Support\ViewportMode). --}}
-                        @if (\App\Support\ViewportMode::rendersDesktop())
-                        @livewire('bladethemev1::hero-section', [
-                            'headerRow' => true,
-                            'skipHeaderPill' => true,
-                            'homeOverlay' => true,
-                        ], key('hero-section-banner-overlay'))
-                        @endif
-                    </div>
-                </div>
+                {{-- Khung tìm kiếm desktop (hero-section đè banner) đã BỎ 12/2026: mobile lẫn desktop dùng chung ô tìm kiếm
+                     kiểu Agoda ở đầu trang (components/home/mobile-search, in ở pages/index.blade.php). --}}
+                {{-- Các điểm đến thu hút (mọi kích thước màn hình) — ngay dưới ô tìm kiếm, trên Loại hình dịch vụ. --}}
+                <x-bladethemev1::home.destinations />
 
                 {{-- Cột 2: Loại hình dịch vụ — luôn đứng NGAY DƯỚI banner (thứ tự DOM tự nhiên) ở
                      mọi kích thước màn hình. Khác Cột 1 (banner, full-bleed sát mép), cột này tự

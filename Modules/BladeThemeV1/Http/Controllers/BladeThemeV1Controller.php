@@ -1103,6 +1103,12 @@ class BladeThemeV1Controller extends Controller
     // toàn nằm phía client (search-results.js tự suy filter 'type' từ pathname).
     public function searchProduct(Request $request, ?string $type = null, string $location = '')
     {
+        // Route /s/{location?} chỉ có 1 tham số nhưng Laravel truyền tham số route THEO VỊ TRÍ → slug tỉnh rơi vào
+        // $type (vd /s/tinh-lam-dong ra "Tìm kiếm phòng", không nhận tỉnh, bản đồ không về đúng chỗ). Trả về đúng biến.
+        if ($request->route()?->getName() === 'product.search' && $type !== null && $location === '') {
+            [$location, $type] = [$type, null];
+        }
+
         // Ưu tiên location trên path (kiểu /s/ho-chi-minh), fallback query string
         // ?location=... để không phá các link cũ đã chia sẻ/bookmark trước khi đổi cấu trúc URL.
         $location = $location ?: $request->query('location', '');
@@ -1129,7 +1135,8 @@ class BladeThemeV1Controller extends Controller
         }
 
         // Generate unique description based on type and location
-        $locName = $province ? $province->name : 'Cần Thơ';
+        // Tên khu vực hiển thị theo cách khách quen gọi (Tỉnh Lâm Đồng → "Đà Lạt") — Support\ProvinceLabel.
+        $locName = $province ? \Modules\BladeThemeV1\Support\ProvinceLabel::name($province->slug, (string) $province->name) : 'Cần Thơ';
         $typeLower = $typeName ? strtolower($typeName) : 'phòng';
 
         if ($typeName && $province) {
@@ -1143,7 +1150,7 @@ class BladeThemeV1Controller extends Controller
         }
 
         $seoData = [
-            'seo_title'       => trim(($typeName ?: 'Tìm kiếm phòng') . ($province ? ' tại ' . $province->name : '')) . ' | 365 HOME',
+            'seo_title'       => trim(($typeName ?: 'Tìm kiếm phòng') . ($province ? ' tại ' . $locName : '')) . ' | 365 HOME',
             'seo_description' => $seoDesc,
             'seo_keywords'    => 'đặt ' . $typeLower . ', ' . $locName . ', 365 home, tìm kiếm phòng',
             'og_type'         => 'website',

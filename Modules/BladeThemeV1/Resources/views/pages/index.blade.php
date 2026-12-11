@@ -4,30 +4,7 @@
 
 @if (request()->path() === '/')
     @push('head')
-        {{-- LCP element on the home page is the "Lần đầu khám phá" banner image (background-image,
-             set via inline style in flash-sale.blade.php) — the browser's preload scanner can't
-             discover a CSS background-image until it parses that CSS/layout, which Lighthouse flags
-             as "resource load delay". Preloading it here lets the browser fetch it immediately, in
-             parallel with everything else, cutting straight into that delay without changing how
-             the section renders. --}}
-        @php
-            $criticalBannerImage = data_get($criticalHome ?? [], 'banner.items.0.thumbnail.wide')
-                ?? data_get($criticalHome ?? [], 'banner.items.0.image_url');
-            $criticalBannerSrcset = collect([
-                data_get($criticalHome ?? [], 'banner.items.0.thumbnail.card')
-                    ? data_get($criticalHome, 'banner.items.0.thumbnail.card').' 480w' : null,
-                data_get($criticalHome ?? [], 'banner.items.0.thumbnail.medium')
-                    ? data_get($criticalHome, 'banner.items.0.thumbnail.medium').' 768w' : null,
-                data_get($criticalHome ?? [], 'banner.items.0.thumbnail.wide')
-                    ? data_get($criticalHome, 'banner.items.0.thumbnail.wide').' 1080w' : null,
-            ])->filter()->implode(', ');
-        @endphp
-        @if ($criticalBannerImage)
-            {{-- Banner tạm ẩn trên mobile (flash-sale.blade.php) — chỉ preload ở desktop. --}}
-            <link rel="preload" as="image" media="(min-width: 1024px)" href="{{ $criticalBannerImage }}"
-                  @if($criticalBannerSrcset) imagesrcset="{{ $criticalBannerSrcset }}" @endif
-                  imagesizes="(max-width: 1023px) 100vw, 768px" fetchpriority="high">
-        @endif
+        {{-- Ảnh banner trang chủ desktop đã bỏ (12/2026, xem livewire/flash-sale.blade.php) nên không preload banner nữa. --}}
         {{-- Banner đầu tiên của "Ưu đãi dành cho bạn" (flash-sale.blade.php) — ảnh lớn đầu trang, khả năng
              cao là LCP; preload từ <head> để trình duyệt tải sớm. href PHẢI khớp src của <img> đó. --}}
         <link rel="preload" as="image" fetchpriority="high"
@@ -55,10 +32,10 @@
         @if (\App\Support\ViewportMode::rendersMobile())
             {{-- compactBar=false: thanh thu gọn của instance này không bao giờ hiện ở trang chủ (xem HeroSection). --}}
             @livewire('bladethemev1::hero-section', ['compactBar' => false])
-            {{-- Mobile: ô tìm kiếm kiểu Agoda ngay đầu trang (thay thanh tìm kiếm gọn trong header —
-                 header-main.blade.php không in thanh đó ở trang chủ nữa). --}}
-            <x-bladethemev1::home.mobile-search :room-types="data_get($criticalHome ?? [], 'room_types', [])" />
         @endif
+        {{-- Ô tìm kiếm kiểu Agoda ngay đầu trang — mobile lẫn desktop (12/2026: desktop bỏ banner + khung tìm kiếm
+             đè banner, dùng chung ô này; kết quả là danh sách card dài ngay trên trang chủ, không bản đồ). --}}
+        <x-bladethemev1::home.mobile-search :room-types="data_get($criticalHome ?? [], 'room_types', [])" />
         @livewire('bladethemev1::flash-sale', ['criticalHome' => $criticalHome ?? []])
         @livewire('bladethemev1::voucher')
 

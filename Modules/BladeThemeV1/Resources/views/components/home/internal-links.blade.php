@@ -49,7 +49,7 @@
             @foreach ($links['regions'] as $province => $region)
                 {{-- Dạng @php(...) một dòng — file này đã có @php(...) ở đầu, khối @php nhiều dòng sẽ bị
                      Blade ghép nhầm với nó (xem ghi chú tương tự trong livewire/flash-sale.blade.php). --}}
-                @php($regionTitle = str_contains($province, 'Lâm Đồng') ? 'Lưu trú ở Đà Lạt (Lâm Đồng)' : 'Lưu trú tại ' . trim(preg_replace('/^(Thành phố|Tỉnh)\s+/u', '', $province)))
+                @php($regionTitle = str_contains($province, 'Lâm Đồng') ? 'Lưu trú ở Đà Lạt' : 'Lưu trú tại ' . trim(preg_replace('/^(Thành phố|Tỉnh)\s+/u', '', $province)))
                 <div class="{{ $loop->first ? '' : 'mt-6' }}">
                     <h3 class="mb-3 text-base font-semibold text-gray-900">{{ $regionTitle }}</h3>
 

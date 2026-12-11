@@ -15,6 +15,10 @@
         $isBranchesView = request()->query('view') === 'branches'
             || collect(\Modules\BladeThemeV1\Support\BranchBookConfig::typeUrlSlugs())
                 ->contains(fn ($t) => request()->is($t . '/*'));
+        // ?view=list — danh sách phòng TOÀN KHỔ, KHÔNG bản đồ (kiểu Agoda): dùng cho card "Các điểm đến thu hút"
+        // ở trang chủ (components/home/destinations). Không tải Leaflet/search-map; search-results.js tự bỏ qua
+        // phần bản đồ khi không có #search-map / initSearchMap. Bỏ ?view=list là về lại giao diện có bản đồ.
+        $isListView = request()->query('view') === 'list' && ! $isBranchesView;
     @endphp
 
     <script>
@@ -40,7 +44,24 @@
 
     <link rel="stylesheet" href="{{ asset('css/search-page.min.css') }}?v={{ filemtime(public_path('css/search-page.min.css')) }}">
 
+    @unless ($isListView)
     <link rel="stylesheet" href="{{ asset('css/leaflet.min.css') }}" />
+    @else
+    <style>
+        /* ?view=list: bỏ bố cục bottom-sheet (mobile) / 2 cột danh sách + bản đồ (desktop) của search-page.css. */
+        #search-layout.search-list-view { display: block; height: auto; overflow: visible; }
+        #search-layout.search-list-view #rooms-left-panel { position: static; width: 100%; height: auto; min-height: 0; max-height: none; border-radius: 0; box-shadow: none; transition: none; }
+        #search-layout.search-list-view #sheet-handle { display: none; }
+        #search-layout.search-list-view #sheet-scroll { overflow: visible; }
+        .search-list-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 14px 0; }
+        .search-list-toolbar a { font-size: 14px; font-weight: 600; color: #0f766e; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; border: 1px solid #d1d5db; border-radius: 999px; padding: 6px 14px; }
+        .search-list-toolbar a:hover { background: #f0fdfa; }
+        @media (min-width: 768px) {
+            .search-list-toolbar { padding: 24px 4px 0; }
+            #search-layout.search-list-view .branch-grid { grid-template-columns: repeat(4, 1fr); }
+        }
+    </style>
+    @endunless
 
     {{-- Danh sách phòng thật, chỉ hiện khi trình duyệt TẮT JavaScript — kết quả tìm kiếm bình
          thường (bên dưới) hoàn toàn do JS bơm vào DOM sau khi gọi API, nên trình duyệt/crawler tắt
@@ -66,7 +87,7 @@
         </noscript>
     @endif
 
-    <div id="search-layout" class="md:max-w-11xl md:mx-auto md:px-6">
+    <div id="search-layout" class="md:max-w-11xl md:mx-auto md:px-6 {{ $isListView ? 'search-list-view' : '' }}">
 
         <div id="rooms-left-panel" class="{{ $isBranchesView ? 'branches-peek' : '' }}">
             <div id="sheet-handle" class="md:hidden"></div>
@@ -75,6 +96,15 @@
                     <div class="px-4 md:px-0 pt-4 md:pt-[30px]">
                         <h1 class="text-2xl font-bold text-gray-900">{{ $landing['h1'] }}</h1>
                         <p class="mt-1 text-sm text-gray-600 leading-relaxed">{{ $landing['intro'] }}</p>
+                    </div>
+                @endif
+                @if ($isListView)
+                    <div class="search-list-toolbar">
+                        <span class="text-sm text-gray-500">{{ $province ? 'Phòng tại ' . $locationName : 'Tất cả phòng' }}</span>
+                        <a href="{{ url()->current() }}" rel="nofollow">
+                            <svg style="width:16px;height:16px" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/></svg>
+                            Xem bản đồ
+                        </a>
                     </div>
                 @endif
                 <div id="search-results-mount">
@@ -87,6 +117,7 @@
             </div>
         </div>
 
+        @unless ($isListView)
         {{-- Luôn hiện bản đồ ở đây, kể cả ?view=branches (trước đây bị thay bằng panel đặt lịch
              inline khi chọn 1 chi nhánh — đã bỏ, card chi nhánh giờ điều hướng thẳng sang
              /branch/{slug} thay vì load inline, xem search-results.js). --}}
@@ -102,13 +133,15 @@
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                                 d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0zM15 11a3 3 0 11-6 0 3 3 0 016 0z" />
                         </svg>
-                        <span style="font-size:13px;font-weight:700;color:#111827;">{{ $province->name }}</span>
+                        <span style="font-size:13px;font-weight:700;color:#111827;">{{ $locationName }}</span>
                     </div>
                 </div>
             @endif
         </div>
+        @endunless
     </div>
 
+    @unless ($isListView)
     <script src="{{ asset('js/leaflet.min.js') }}"></script>
     @include('partials.map-base')
 
@@ -127,8 +160,12 @@
         };
     </script>
     <script src="{{ asset('js/search-map.min.js') }}?v={{ filemtime(public_path('js/search-map.min.js')) }}"></script>
+    @endunless
 
     <script src="{{ asset('js/home-sections.min.js') }}?v={{ filemtime(public_path('js/home-sections.min.js')) }}"></script>
+    {{-- Tên khu vực hiển thị ở tiêu đề "N phòng tại …" (Support\ProvinceLabel: Tỉnh Lâm Đồng → Đà Lạt) — search-results.js
+         dùng thay meta.province_name của API (API giữ nguyên tên hành chính cho app). --}}
+    <script>window.__searchLocationLabel = @json($province ? $locationName : null);</script>
     <script src="{{ asset('js/search-results.min.js') }}?v={{ filemtime(public_path('js/search-results.min.js')) }}"></script>
 
     {{-- ============== NỘI DUNG SEO TĨNH: Giới thiệu / Vì sao chọn / FAQ ==============

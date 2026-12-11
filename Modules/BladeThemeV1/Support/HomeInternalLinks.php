@@ -14,7 +14,7 @@ use Modules\Product\App\Models\Product;
  */
 class HomeInternalLinks
 {
-    private const CACHE_KEY = 'home-internal-links:v2';
+    private const CACHE_KEY = 'home-internal-links:v3';
 
     // Bài viết về địa phương KHÁC Cần Thơ (trang chủ nhắm Cần Thơ) — nhận theo từ khoá trong tiêu đề,
     // gom vào nhóm khu vực tương ứng thay vì nằm lẫn trong "Cẩm nang & tin tức".
@@ -104,7 +104,7 @@ class HomeInternalLinks
 
                 $areaPath = '/' . $loc['type_url_slug'] . '/' . $loc['province_slug'];
                 $areas[$areaPath] ??= [
-                    'name'     => $loc['type_name'] . ' ' . $loc['province_name'],
+                    'name'     => $loc['type_name'] . ' ' . ProvinceLabel::name($loc['province_slug'], (string) $loc['province_name']),
                     'url'      => url($areaPath),
                     'province' => $loc['province_name'],
                 ];
@@ -113,7 +113,7 @@ class HomeInternalLinks
                 $branches[$branchPath] ??= [
                     'name'     => trim((string) preg_replace('/\s+/u', ' ', $loc['branch_name'])),
                     'url'      => url($branchPath),
-                    'area'     => $loc['type_name'] . ' · ' . $loc['province_name'],
+                    'area'     => $loc['type_name'] . ' · ' . ProvinceLabel::name($loc['province_slug'], (string) $loc['province_name']),
                     'province' => $loc['province_name'],
                     'rooms'    => 0,
                 ];

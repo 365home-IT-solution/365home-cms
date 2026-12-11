@@ -160,8 +160,8 @@ window.homeMobileSearch = function (config) {
             // Bấm thẻ "Loại hình dịch vụ" (flash-sale.blade.php) trên mobile → mở danh sách phòng của loại hình đó
             // ngay tại trang chủ thay vì sang trang /{loại hình}. Loại không có trong luồng tìm phòng ngắn hạn
             // (Mini House — thuê tháng) thì trả false, thẻ giữ nguyên link cũ.
+            // 12/2026: ô tìm kiếm này dùng cho CẢ desktop (thay khung tìm kiếm đè banner cũ) — không giới hạn mobile nữa.
             window.__hmsOpenType = (event, slug, name) => {
-                if (!window.matchMedia('(max-width: 1023.98px)').matches) return false;
                 if (!this.roomTypes.some((t) => t.slug === slug)) return false;
                 if (event) event.preventDefault();
                 this.openType(slug, name);
@@ -174,12 +174,29 @@ window.homeMobileSearch = function (config) {
                 this.lockScroll();
             });
 
-            // Chỉ mobile: lỡ xoay ngang/thu phóng lên desktop thì đóng hết lớp, trả lại cuộn trang.
-            window.matchMedia('(min-width: 1024px)').addEventListener('change', (mq) => {
-                if (mq.matches && this.stack.length) {
-                    this.stack = [];
-                    this.lockScroll();
-                }
+            // Card "Các điểm đến thu hút" (components/home/destinations) → mở danh sách phòng của tỉnh đó ngay
+            // trên trang chủ (giống bấm TÌM), dạng card dài, không bản đồ. Trả true khi đã xử lý (card chặn link).
+            window.__hmsOpenArea = (area) => {
+                if (!area || !area.id) return false;
+                this.dest = {
+                    kind: 'area',
+                    province_id: area.id,
+                    name: area.name,
+                    subtitle: area.subtitle || 'Điểm đến',
+                    area: { id: area.id, name: area.full_name || area.name, slug: area.slug },
+                };
+                this.saveLast();
+                this.search();
+                return true;
+            };
+
+            // Desktop: pill tìm kiếm gọn trên header (cuộn xuống mới hiện) gọi window.__heroOverlayOpen → cuộn lên ô
+            // tìm kiếm này (#hero-banner-search-overlay) rồi bắn 'hero-open-field' để mở đúng ô.
+            window.addEventListener('hero-open-field', (e) => {
+                const f = e && e.detail;
+                if (f === 'date' || f === 'dates') this.openDates();
+                else if (f === 'guests') this.openGuests();
+                else this.openDest();
             });
         },
 

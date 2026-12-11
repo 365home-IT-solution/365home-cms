@@ -206,7 +206,7 @@
     function renderBranchesHeader(meta) {
         var total = meta.total || 0;
         var title = meta.province_name
-            ? total + ' chi nhánh tại ' + meta.province_name
+            ? total + ' chi nhánh tại ' + (window.__searchLocationLabel || meta.province_name)
             : 'Không tìm thấy chi nhánh nào phù hợp.';
 
         return '<p class="search-count-title"' + (meta.province_name ? '' : ' style="font-weight:500;color:#6b7280;"') + '>' + escapeHtml(title) + '</p>';
@@ -216,7 +216,7 @@
         var total = meta.total || 0;
         var typeParam = getTypeParam(params);
         var title = meta.province_name
-            ? total + ' phòng tại ' + meta.province_name
+            ? total + ' phòng tại ' + (window.__searchLocationLabel || meta.province_name)
             : (total > 0 ? (typeParam === 'homestay' ? total + ' phòng' : total + ' phòng trên toàn quốc') : '');
         var titleHtml = title
             ? '<p class="search-count-title">' + escapeHtml(title) + '</p>'

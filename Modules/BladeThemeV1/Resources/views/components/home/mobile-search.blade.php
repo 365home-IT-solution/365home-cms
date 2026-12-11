@@ -1,6 +1,6 @@
 {{-- Ô tìm kiếm trang chủ MOBILE kiểu Agoda — thay cho thanh tìm kiếm gọn trong header mobile ở trang chủ.
-     Logic Alpine: Resources/assets/js/home-mobile-search.js (nạp qua bundle home.js). Chỉ in khi request
-     cần bản mobile (App\Support\ViewportMode) và luôn ẩn từ lg trở lên.
+     Logic Alpine: Resources/assets/js/home-mobile-search.js (nạp qua bundle home.js). Từ 12/2026 dùng cho CẢ desktop
+     (thay khung tìm kiếm đè banner cũ — xem pages/index.blade.php); id hero-banner-search-overlay để header đo vị trí.
      CSS viết thẳng ở đây (prefix hms-) thay vì class Tailwind tuỳ ý, để không phụ thuộc lần build home.css. --}}
 @props(['roomTypes' => []])
 
@@ -16,7 +16,7 @@
     $hmsToday = now();
 @endphp
 
-<section class="hms lg:hidden" x-data="homeMobileSearch(@js(['roomTypes' => $hmsTypes]))" x-init="init()">
+<section id="hero-banner-search-overlay" class="hms" x-data="homeMobileSearch(@js(['roomTypes' => $hmsTypes]))" x-init="init()">
     <style>
         .hms { padding: 14px 16px 6px; background: #fff; }
         .hms-card { background: #fff; border-radius: 16px; padding: 12px; box-shadow: 0 4px 20px rgba(15, 23, 42, .10); border: 1px solid #eef0f3; display: flex; flex-direction: column; gap: 10px; }
@@ -144,6 +144,27 @@
         .hms-empty-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
         .hms-spin { width: 22px; height: 22px; border-radius: 50%; border: 2.5px solid #d1d5db; border-top-color: var(--color-primary); animation: hms-spin .8s linear infinite; margin: 14px auto; }
         @keyframes hms-spin { to { transform: rotate(360deg); } }
+
+        /* ── Desktop (12/2026): cùng ô tìm kiếm này thay khung tìm kiếm đè banner cũ. Form xếp 1 hàng ngang; các
+           lớp chọn điểm đến / kết quả vẫn phủ toàn màn hình nhưng nội dung gom vào giữa; lịch + khách là hộp giữa
+           màn hình thay vì bottom sheet; card phòng dạng dài giữ nguyên, ảnh hẹp lại cho cân. ── */
+        @media (min-width: 1024px) {
+            .hms { max-width: 80rem; margin: 0 auto; padding: 24px 24px 8px; }
+            .hms-card { flex-direction: row; align-items: stretch; padding: 14px; gap: 12px; }
+            .hms-card > .hms-field-dest { flex: 1.3; }
+            .hms-card > .hms-dates { flex: 1.6; }
+            .hms-card > .hms-field:not(.hms-field-dest) { flex: 1.1; }
+            .hms-card > .hms-submit { flex: 0 0 160px; height: auto; }
+            .hms-layer > * { width: 100%; max-width: 760px; margin-left: auto; margin-right: auto; }
+            .hms-layer > .hms-scroll { max-width: none; }
+            .hms-layer > .hms-scroll > * { max-width: 760px; margin-left: auto; margin-right: auto; }
+            .hms-list { max-width: 960px !important; padding: 16px 16px 32px; }
+            .hms-room-img { flex-basis: 32%; max-width: 32%; min-height: 190px; }
+            .hms-room-body { padding: 14px 18px; }
+            .hms-room-name { font-size: 17px; }
+            .hms-sheet-bg { align-items: center; justify-content: center; }
+            .hms-sheet { max-width: 560px; border-radius: 18px; max-height: 86vh; }
+        }
     </style>
 
     {{-- ══════════ Form ══════════ --}}
@@ -186,7 +207,7 @@
 
     {{-- ══════════ Chọn điểm đến ══════════ --}}
     <template x-teleport="body">
-        <div class="hms-layer lg:hidden" x-show="isOpen('dest')" x-cloak
+        <div class="hms-layer" x-show="isOpen('dest')" x-cloak
              x-transition:enter="transition ease-out duration-200" x-transition:enter-start="opacity-0 translate-y-3" x-transition:enter-end="opacity-100 translate-y-0">
             <div class="hms-bar">
                 <button type="button" class="hms-icon-btn" aria-label="Quay lại" @click="pop()">
@@ -317,7 +338,7 @@
 
     {{-- ══════════ Lịch nhận / trả phòng ══════════ --}}
     <template x-teleport="body">
-        <div class="hms-sheet-bg lg:hidden" x-show="isOpen('dates')" x-cloak @click.self="pop()" x-transition.opacity>
+        <div class="hms-sheet-bg" x-show="isOpen('dates')" x-cloak @click.self="pop()" x-transition.opacity>
             <div class="hms-sheet" style="height:88vh;">
                 <div class="hms-bar">
                     <button type="button" class="hms-icon-btn" aria-label="Đóng" @click="pop()">
@@ -355,7 +376,7 @@
 
     {{-- ══════════ Phòng & khách ══════════ --}}
     <template x-teleport="body">
-        <div class="hms-sheet-bg lg:hidden" x-show="isOpen('guests')" x-cloak @click.self="pop()" x-transition.opacity>
+        <div class="hms-sheet-bg" x-show="isOpen('guests')" x-cloak @click.self="pop()" x-transition.opacity>
             <div class="hms-sheet">
                 <div class="hms-bar">
                     <button type="button" class="hms-icon-btn" aria-label="Đóng" @click="pop()">
@@ -396,7 +417,7 @@
 
     {{-- ══════════ Kết quả: chỉ card phòng, khuyến mãi lên đầu ══════════ --}}
     <template x-teleport="body">
-        <div class="hms-layer lg:hidden" x-show="isOpen('results')" x-cloak style="background:#f2f3f5;"
+        <div class="hms-layer" x-show="isOpen('results')" x-cloak style="background:#f2f3f5;"
              x-transition:enter="transition ease-out duration-200" x-transition:enter-start="opacity-0 translate-x-4" x-transition:enter-end="opacity-100 translate-x-0">
             <div style="position:relative; background:#fff; box-shadow:0 1px 0 #eef0f3;">
                 <div class="hms-res-bar">
