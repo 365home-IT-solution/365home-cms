@@ -72,6 +72,10 @@ if (config('services.indexnow.key')) {
 // TRƯỚC route /bai-viet/{slug}.
 foreach ([
     'homestay-ninh-kieu' => 'homestay-ninh-kieu-can-tho', // gộp 12/2026 — xem cum_seo_tu_khoa_trang_2 SQL
+    // Slug cũ chưa từng tồn tại nhưng đã lỡ được link trong bài (Semrush: 404) — xem sua_link_gay_4.sql
+    'homestay-can-tho-cho-nhom-ban'            => 'homestay-nhom-ban-can-tho',
+    'homestay-theo-gio-can-tho-phu-hop-voi-ai' => 'homestay-theo-gio-can-tho',
+    'o-homestay-can-mang-gi'                   => 'do-di-homestay-checklist-day-du-truoc-chuyen-di',
 ] as $mergedFrom => $mergedTo) {
     Route::get('/bai-viet/' . $mergedFrom, fn () => redirect('/bai-viet/' . $mergedTo, 301));
 }
