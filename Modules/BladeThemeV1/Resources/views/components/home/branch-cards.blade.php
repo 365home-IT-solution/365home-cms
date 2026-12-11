@@ -5,6 +5,8 @@
      render gì. --}}
 @php($homeBranchCards = \Modules\BladeThemeV1\Support\HomeBranchCards::canTho())
 @php($homeLowestPrice = \Modules\BladeThemeV1\Support\HomeBranchCards::lowestPrice())
+{{-- Ẩn cột "Theo ngày" khi chưa chi nhánh nào có khung giá theo ngày (tránh 5 ô "—"). --}}
+@php($homeHasDaily = collect($homeBranchCards)->contains(fn ($c) => !empty($c['daily'])))
 @if (count($homeBranchCards) > 0)
 <section class="py-6 sm:py-8 bg-white" aria-labelledby="home-branch-cards-title">
     <div class="w-full max-w-7xl mx-auto px-4 sm:px-6">
@@ -30,7 +32,7 @@
                     <p class="text-sm text-gray-500 mt-1">
                         {{ $homeBranchCard['rooms'] }} phòng{{ $homeBranchCard['ward'] ? ' · ' . $homeBranchCard['ward'] : '' }}, Cần Thơ
                     </p>
-                    <dl class="mt-3 grid grid-cols-3 gap-2 text-center text-sm">
+                    <dl class="mt-3 grid {{ $homeHasDaily ? 'grid-cols-3' : 'grid-cols-2' }} gap-2 text-center text-sm">
                         <div class="rounded-xl bg-white p-2">
                             <dt class="text-gray-500">Theo giờ</dt>
                             <dd class="font-semibold text-gray-900">{{ $homeBranchCard['hourly'] ? 'từ ' . \Modules\BladeThemeV1\Support\HomeBranchCards::vnd($homeBranchCard['hourly']) : '—' }}</dd>
@@ -39,10 +41,12 @@
                             <dt class="text-gray-500">Qua đêm</dt>
                             <dd class="font-semibold text-gray-900">{{ $homeBranchCard['overnight'] ? 'từ ' . \Modules\BladeThemeV1\Support\HomeBranchCards::vnd($homeBranchCard['overnight']) : '—' }}</dd>
                         </div>
+                        @if ($homeHasDaily)
                         <div class="rounded-xl bg-white p-2">
                             <dt class="text-gray-500">Theo ngày</dt>
                             <dd class="font-semibold text-gray-900">{{ $homeBranchCard['daily'] ? 'từ ' . \Modules\BladeThemeV1\Support\HomeBranchCards::vnd($homeBranchCard['daily']) : '—' }}</dd>
                         </div>
+                        @endif
                     </dl>
                     <a href="{{ $homeBranchCard['url'] }}" class="mt-3 inline-block text-sm font-semibold text-primary hover:underline">Xem phòng và lịch trống</a>
                 </li>

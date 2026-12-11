@@ -1197,6 +1197,12 @@ class BladeThemeV1Controller extends Controller
             ];
         })->filter()->values();
 
+        // Trang loại hình + khu vực chưa có phòng nào (vd /nha-nghi/can-tho khi chưa có nhà nghỉ) là trang trống —
+        // noindex để Google không coi là nội dung mỏng/trùng; có phòng trở lại thì tự index.
+        if ($noscriptRooms->total() === 0) {
+            $seoData['robots'] = 'noindex, follow';
+        }
+
         return view('bladethemev1::pages.product.search', [
             'seoData'          => $seoData,
             'primaryColor'     => $this->primaryColor,

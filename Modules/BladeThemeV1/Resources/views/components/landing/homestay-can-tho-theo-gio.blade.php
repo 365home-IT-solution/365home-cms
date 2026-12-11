@@ -7,14 +7,51 @@
         ['q' => 'Giá homestay theo giờ ở 365 Home được tính thế nào?', 'a' => 'Mỗi khung giờ trên lịch đặt phòng có giá riêng, hiển thị ngay trên ô khung giờ. Bạn chọn bao nhiêu khung thì tổng tiền được cộng sẵn và hiển thị trước khi thanh toán.'],
         ['q' => 'Có đặt nhiều khung giờ liền nhau trong cùng một phòng được không?', 'a' => 'Được. Chọn liên tiếp các khung giờ còn trống của cùng một phòng trên lịch để ở lâu hơn, tổng tiền tự cộng trước khi bạn xác nhận.'],
         ['q' => 'Muốn ở qua đêm thì chọn thế nào?', 'a' => 'Chọn khung giờ có biểu tượng mặt trăng (Qua đêm) của phòng muốn ở: nhận phòng buổi tối và trả phòng vào sáng hôm sau.'],
+        ['q' => 'Homestay theo giờ ở 365 Home có riêng tư không?', 'a' => 'Có. Bạn tự mở cửa bằng mã riêng của đơn, mã chỉ có hiệu lực trong khung giờ đã đặt và không cần làm thủ tục với lễ tân, nên không gặp người lạ khi nhận và trả phòng.'],
         ['q' => 'Có cần gọi điện giữ phòng trước không?', 'a' => 'Không cần. Toàn bộ việc xem lịch trống, đặt và thanh toán đều làm trực tuyến; đơn đã thanh toán đủ sẽ có mã mở khoá để tự check-in.'],
     ];
 @endphp
+@php($hourlyBranches = array_values(array_filter(\Modules\BladeThemeV1\Support\HomeBranchCards::canTho(), fn ($c) => $c['hourly'] || $c['overnight'])))
+@if (count($hourlyBranches) > 0)
+{{-- Bảng giá homestay theo giờ theo chi nhánh — cùng nguồn dữ liệu với khối chi nhánh trang chủ (HomeBranchCards,
+     giá khung giờ thường, cache 60 phút). --}}
+<section class="pt-8 sm:pt-10 bg-white">
+    <div class="w-full max-w-7xl mx-auto px-4 sm:px-6 text-gray-600 leading-relaxed">
+        <h2 class="text-xl font-bold text-gray-900 mb-2">Bảng giá homestay theo giờ tại Cần Thơ</h2>
+        <p class="mb-3">
+            Giá homestay theo giờ ở 365 Home tính theo từng khung giờ trên lịch, không tính tròn ngày. Bảng dưới là giá thấp
+            nhất của khung giờ thường tại mỗi chi nhánh ở Ninh Kiều; giá chính xác từng phòng hiển thị khi bạn chọn khung giờ.
+        </p>
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm border border-gray-200 rounded-xl overflow-hidden">
+                <thead class="bg-gray-50 text-gray-900">
+                    <tr>
+                        <th class="text-left p-3">Chi nhánh</th>
+                        <th class="text-right p-3">Theo giờ từ</th>
+                        <th class="text-right p-3">Qua đêm từ</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach ($hourlyBranches as $hourlyBranch)
+                        <tr class="border-t border-gray-100">
+                            <td class="p-3"><a href="{{ $hourlyBranch['url'] }}" class="font-medium text-gray-900 hover:underline">{{ $hourlyBranch['name'] }}</a></td>
+                            <td class="p-3 text-right">{{ \Modules\BladeThemeV1\Support\HomeBranchCards::vnd($hourlyBranch['hourly']) ?: '—' }}</td>
+                            <td class="p-3 text-right">{{ \Modules\BladeThemeV1\Support\HomeBranchCards::vnd($hourlyBranch['overnight']) ?: '—' }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+        <p class="mt-2 text-xs text-gray-500">Giá tham khảo khung giờ thường, cuối tuần và ngày lễ có thể khác.</p>
+    </div>
+</section>
+@endif
+
 <section class="py-8 sm:py-10 bg-white">
     <div class="w-full max-w-7xl mx-auto px-4 sm:px-6">
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-x-10 gap-y-8 text-gray-600 leading-relaxed">
             <article>
-                <h2 class="text-xl font-bold text-gray-900 mb-2">Chọn phòng theo đúng nhu cầu</h2>
+                <h2 class="text-xl font-bold text-gray-900 mb-2">Chọn homestay theo giờ đúng nhu cầu</h2>
                 <p class="mb-2">
                     Mỗi chuyến đi có một nhu cầu khác nhau, và chọn đúng loại phòng ngay từ đầu giúp bạn tiết kiệm
                     cả thời gian lẫn chi phí.

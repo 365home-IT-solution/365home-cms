@@ -67,6 +67,15 @@ if (config('services.indexnow.key')) {
         ->name('indexnow.key');
 }
 
+// Bài viết đã GỘP vào bài khác (cùng ý định tìm kiếm, tự cạnh tranh từ khoá) — 301 sang bài giữ lại để
+// không mất link/SEO cũ. Bài cũ chuyển sang nháp (ẩn khỏi sitemap/danh sách) bằng SQL lúc gộp. Phải đứng
+// TRƯỚC route /bai-viet/{slug}.
+foreach ([
+    'homestay-ninh-kieu' => 'homestay-ninh-kieu-can-tho', // gộp 12/2026 — xem cum_seo_tu_khoa_trang_2 SQL
+] as $mergedFrom => $mergedTo) {
+    Route::get('/bai-viet/' . $mergedFrom, fn () => redirect('/bai-viet/' . $mergedTo, 301));
+}
+
 // Static routes TRƯỚC dynamic routes để tránh conflict
 Route::get('/bai-viet/{slug}', [BladeThemeV1Controller::class, 'postDetail'])->name('post.detail');
 Route::get('/s/{location?}', [BladeThemeV1Controller::class, 'searchProduct'])->name('product.search');

@@ -19,11 +19,12 @@ class LandingPages
         'homestay-can-tho-theo-gio' => [
             'type'        => 'homestay',
             'location'    => 'can-tho',
-            'h1'          => 'Homestay Cần Thơ theo giờ',
-            'title'       => 'Homestay Cần Thơ theo giờ, giá rẻ, đặt online | 365 HOME',
-            'description' => 'Đặt homestay Cần Thơ theo giờ tại 365 Home: xem lịch trống từng khung giờ, giá hiển thị trước, thanh toán online và tự check-in bằng mã mở khoá.',
-            'intro'       => 'Chọn đúng số giờ bạn cần ở các homestay 365 Home tại Ninh Kiều, Cần Thơ — xem lịch trống, giá từng khung giờ và đặt ngay trên điện thoại.',
-            'keywords'    => 'homestay cần thơ theo giờ, homestay theo giờ ninh kiều, thuê phòng theo giờ cần thơ, 365 home',
+            // Từ khoá chính "homestay theo giờ" (260/tháng, KD 14 — Semrush 12/2026) + biến thể "homestay cần thơ theo giờ".
+            'h1'          => 'Homestay theo giờ tại Cần Thơ',
+            'title'       => 'Homestay theo giờ Cần Thơ, giá từng khung giờ | 365 HOME',
+            'description' => 'Homestay theo giờ tại Cần Thơ: xem lịch trống và giá từng khung giờ, thanh toán online, tự check-in bằng mã mở khoá. Phòng ở Ninh Kiều, đặt nhanh.',
+            'intro'       => 'Thuê homestay theo giờ ở Ninh Kiều, Cần Thơ: chọn đúng số giờ bạn cần, xem giá từng khung giờ trên lịch và đặt ngay trên điện thoại.',
+            'keywords'    => 'homestay theo giờ, homestay cần thơ theo giờ, homestay theo giờ ninh kiều, thuê phòng theo giờ cần thơ, 365 home',
         ],
         'homestay-tu-check-in-can-tho' => [
             'type'        => 'homestay',
