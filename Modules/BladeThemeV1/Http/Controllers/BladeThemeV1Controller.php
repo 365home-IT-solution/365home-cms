@@ -945,7 +945,7 @@ class BladeThemeV1Controller extends Controller
             // "Phòng Neon – Homestay 252 Xuân Thủy, An Bình, Cần Thơ | 365Home": có loại hình + địa
             // chỉ chi nhánh (từ khoá địa phương) thay cho "NEON - Đặt phòng tại 365 HOME" trước đây.
             'seo_title'          => $loc && $loc['branch_name']
-                ? $roomDisplayName . ' – ' . $loc['type_name'] . ' ' . trim((string) preg_replace('/\s+/u', ' ', $loc['branch_name'])) . ' | 365Home'
+                ? self::roomSeoTitle($roomDisplayName, (string) $loc['type_name'], (string) $loc['branch_name'])
                 : $roomDisplayName . ' – Đặt phòng tại 365Home',
             'seo_description'    => $seoDescription,
             'seo_keywords'       => $seoKeywords,
@@ -1220,6 +1220,32 @@ class BladeThemeV1Controller extends Controller
             'locationName'       => $locName,
             'roomCount'          => $noscriptRooms->total(),
         ]);
+    }
+
+    // Title trang phòng "Phòng Neon – Homestay 252 Xuân Thủy, An Bình, Cần Thơ | 365Home" — tên chi nhánh dài
+    // (vd "385v3/14B, 385 Đ. Trần Nam Phú") đẩy title quá 60 ký tự, Google cắt mất phần cuối và SEO audit báo
+    // "title too long". Rút gọn theo thứ tự: bỏ " | 365Home" → bỏ phần địa chỉ sau dấu phẩy đầu của chi nhánh.
+    private static function roomSeoTitle(string $room, string $type, string $branch): string
+    {
+        $branch = trim((string) preg_replace('/\s+/u', ' ', $branch));
+        $base   = $room . ' – ' . $type . ' ' . $branch;
+
+        if (mb_strlen($base . ' | 365Home') <= 60) {
+            return $base . ' | 365Home';
+        }
+        if (mb_strlen($base) <= 60) {
+            return $base;
+        }
+
+        // Phần đầu là số hẻm kiểu "385v3/14B" thì lấy phần tên đường phía sau ("385 Đ. Trần Nam Phú").
+        $parts = array_values(array_filter(array_map('trim', explode(',', $branch))));
+        $pick  = collect($parts)->first(fn ($p) => ! str_contains($p, '/')) ?? ($parts[0] ?? $branch);
+        $short = $room . ' – ' . $type . ' ' . $pick;
+        if (mb_strlen($short . ' | 365Home') <= 60) {
+            return $short . ' | 365Home';
+        }
+
+        return $short;
     }
 
     // Trang đích SEO (Modules\BladeThemeV1\Support\LandingPages): dùng nguyên dữ liệu trang tìm kiếm
