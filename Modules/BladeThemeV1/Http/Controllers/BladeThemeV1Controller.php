@@ -91,10 +91,7 @@ class BladeThemeV1Controller extends Controller
         // nghị chuẩn cho trang phân trang: trang 1 vẫn index bình thường, "follow" vẫn cho link
         // equity chảy qua để Google thấy được các bài viết/trang sau, chỉ trang 2+ không cạnh
         // tranh xếp hạng với nội dung trùng lặp/mỏng đó.
-        $pageNumber = (int) $request->query('trang', 1);
-        if ($pageNumber > 1) {
-            $seoData['robots'] = 'noindex, follow';
-        }
+        $seoData = $this->paginatedSeo($seoData, $request);
 
         $pageComponents = PageComponent::with(['component', 'pageComponentConfigurationValues'])
             ->where('page_id', $pageId)
@@ -363,7 +360,17 @@ class BladeThemeV1Controller extends Controller
         // tế, không phải lỗi template (các bài khác đều 5.000-12.000 ký tự nội dung thật). Gắn
         // noindex tạm thời tới khi nội dung thật được viết xong; xoá điều kiện này (và bỏ noindex)
         // ngay khi đó — không áp dụng cho các bài viết khác.
-        if ($post->slug === 'chi-nhanh-moi-cua-365home-89-xuan-thuy-an-binh-can-tho') {
+        //
+        // Bài tin theo mùa / đã lỗi thời (lễ, Tết, deal giá cũ, "sắp khai trương"): giữ cho người đọc nhưng
+        // noindex,follow để không cạnh tranh từ khoá và không bị tính là trang sâu cần index (12/2026).
+        if (in_array($post->slug, [
+            'chi-nhanh-moi-cua-365home-89-xuan-thuy-an-binh-can-tho',
+            '365home-hoat-dong-xuyen-le',
+            'homestay-tu-check-in-hoat-dong-xuyen-tet',
+            '365home-chuc-mung-dai-le-304-15',
+            '365home-deal-homestay-chi-tu-124k-tai-can-tho',
+            '365home-coming-soon-chi-nhanh-moi-tai-can-tho',
+        ], true)) {
             $seoData['robots'] = 'noindex, follow';
         }
 
@@ -529,9 +536,8 @@ class BladeThemeV1Controller extends Controller
         // content". noindex,follow: trang 1 vẫn index bình thường, "follow" vẫn cho link equity
         // chảy qua để Google thấy được các bài viết ở trang sau, chỉ trang 2+ không cạnh tranh
         // xếp hạng với nội dung trùng lặp/mỏng đó.
-        if ((int) $request->query('trang', 1) > 1) {
-            $seoData['robots'] = 'noindex, follow';
-        }
+        // Link phân trang thật dùng ?page=N (components/paginate.blade.php), ?trang=N là query cũ của Livewire.
+        $seoData = $this->paginatedSeo($seoData, $request, $category === '');
 
         return view('bladethemev1::pages.posts', [
             'seoData' => $seoData,
@@ -542,6 +548,37 @@ class BladeThemeV1Controller extends Controller
             'heavyPrimaryColor' => $this->heavyPrimaryColor,
             'lightPrimaryColor' => $this->lightPrimaryColor,
         ]);
+    }
+
+    /**
+     * Trang 2 trở đi của danh sách phân trang (?page=N, hoặc ?trang=N cũ): cùng khung với trang 1 nên trước đây
+     * trùng y hệt title/description (Semrush "duplicate title/meta description"). Thêm "– Trang N" vào title (trước
+     * đuôi " | 365 HOME"), "Trang N: " vào description, canonical trỏ về CHÍNH trang đó (không trỏ về trang 1 khi đã
+     * noindex — 2 tín hiệu mâu thuẫn), và noindex,follow để không cạnh tranh với trang 1 mà link vẫn được theo.
+     */
+    private function paginatedSeo(array $seoData, Request $request, bool $selfCanonical = true): array
+    {
+        $page = max((int) $request->query('page', 1), (int) $request->query('trang', 1));
+
+        if ($page <= 1) {
+            return $seoData;
+        }
+
+        $suffix = ' – Trang ' . $page;
+        $title  = (string) ($seoData['seo_title'] ?? '');
+        $pos    = mb_strrpos($title, ' | ');
+
+        $seoData['seo_title']       = $pos !== false
+            ? mb_substr($title, 0, $pos) . $suffix . mb_substr($title, $pos)
+            : $title . $suffix;
+        $seoData['seo_description'] = 'Trang ' . $page . ': ' . ($seoData['seo_description'] ?? '');
+        $seoData['robots']          = 'noindex, follow';
+
+        if ($selfCanonical) {
+            $seoData['canonical_url'] = url()->current() . '?page=' . $page;
+        }
+
+        return $seoData;
     }
 
     // Title trang lọc danh mục bài viết, giữ ≤ 65 ký tự (Semrush "too much text within the title
@@ -1209,6 +1246,8 @@ class BladeThemeV1Controller extends Controller
         if ($noscriptRooms->total() === 0) {
             $seoData['robots'] = 'noindex, follow';
         }
+
+        $seoData = $this->paginatedSeo($seoData, $request);
 
         return view('bladethemev1::pages.product.search', [
             'seoData'          => $seoData,

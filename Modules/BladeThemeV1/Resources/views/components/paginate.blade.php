@@ -7,6 +7,13 @@
                         {{-- Previous Button — <a href> thật (không phải <button> chỉ có wire:click) để
                              Googlebot/site-audit tool theo được sang trang kế, tránh các trang từ trang
                              2 trở đi bị "orphaned" (không tìm thấy qua link nội bộ, chỉ có trong sitemap). --}}
+                        {{-- Link tới trang 1 không kèm ?page=1: tránh URL trùng nội dung với trang gốc (Semrush "duplicate title"). --}}
+                        @php
+                            $pageUrl = function (int $i) use ($items): string {
+                                $u = $items->url($i);
+                                return $i === 1 ? rtrim(preg_replace('/([?&])page=1(?=&|$)&?/', '$1', $u), '?&') : $u;
+                            };
+                        @endphp
                         <li>
                             @if($items->onFirstPage())
                                 <span aria-disabled="true"
@@ -17,7 +24,7 @@
                                     Trước
                                 </span>
                             @else
-                                <a href="{{ $items->previousPageUrl() }}" wire:click.prevent="previousPage"
+                                <a href="{{ $pageUrl($items->currentPage() - 1) }}" wire:click.prevent="previousPage"
                                    class="px-2 sm:px-4 py-1 sm:py-2 rounded-md text-xs sm:text-sm font-medium paginate transition duration-150 ease-in-out flex items-center">
                                     <svg class="w-4 h-4 sm:w-5 sm:h-5 mr-1 sm:mr-2" fill="currentColor" viewBox="0 0 20 20">
                                         <path fill-rule="evenodd" d="M12.707 5.293a1 1 0 010 1.414L9.414 10l3.293 3.293a1 1 0 01-1.414 1.414l-4-4a1 1 0 010-1.414l4-4a1 1 0 011.414 0z" clip-rule="evenodd"></path>
@@ -36,7 +43,7 @@
 
                         @if($start > 1)
                             <li>
-                                <a href="{{ $items->url(1) }}" wire:click.prevent="gotoPage(1)"
+                                <a href="{{ $pageUrl(1) }}" wire:click.prevent="gotoPage(1)"
                                    class="px-2 sm:px-3 py-1 sm:py-2 rounded-md text-xs sm:text-sm font-medium paginate">
                                     1
                                 </a>
@@ -48,7 +55,7 @@
 
                         @for($i = $start; $i <= $end; $i++)
                             <li>
-                                <a href="{{ $items->url($i) }}" wire:click.prevent="gotoPage({{ $i }})"
+                                <a href="{{ $pageUrl($i) }}" wire:click.prevent="gotoPage({{ $i }})"
                                    class="px-2 sm:px-3 py-1 sm:py-2 rounded-md text-xs sm:text-sm font-medium {{ $i === $items->currentPage() ? 'pagiItem' : 'paginate' }}">
                                     {{ $i }}
                                 </a>

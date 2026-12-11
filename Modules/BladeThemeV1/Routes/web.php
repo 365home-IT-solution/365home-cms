@@ -76,6 +76,11 @@ foreach ([
     'homestay-can-tho-cho-nhom-ban'            => 'homestay-nhom-ban-can-tho',
     'homestay-theo-gio-can-tho-phu-hop-voi-ai' => 'homestay-theo-gio-can-tho',
     'o-homestay-can-mang-gi'                   => 'do-di-homestay-checklist-day-du-truoc-chuyen-di',
+    // Gộp bài trùng chủ đề (cùng 1 phòng) 12/2026 — xem bai_cu_sau_4_click_5.sql
+    'pixel-tre-trung-tai-homestay-tu-check-in'      => '365home-phong-pixel-thien-duong-tro-choi',
+    'pinky-khong-gian-cua-su-ngot-ngao-tai-365home' => 'pinky-studio-cam-xuc-tai-365home',
+    'crimson-can-phong-doc-dao-tai-365home'         => '365home-phong-crimson-quyen-ru-tai-homestay-tu-check-in',
+    '365home-coming-soon-phong-boxing'              => '365home-kham-pha-phong-boxing-doc-la',
 ] as $mergedFrom => $mergedTo) {
     Route::get('/bai-viet/' . $mergedFrom, fn () => redirect('/bai-viet/' . $mergedTo, 301));
 }
