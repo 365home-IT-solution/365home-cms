@@ -4,11 +4,14 @@
 
 @if (request()->path() === '/')
     @push('head')
-        {{-- Ảnh banner trang chủ desktop đã bỏ (12/2026, xem livewire/flash-sale.blade.php) nên không preload banner nữa. --}}
-        {{-- Banner đầu tiên của "Ưu đãi dành cho bạn" (flash-sale.blade.php) — ảnh lớn đầu trang, khả năng
-             cao là LCP; preload từ <head> để trình duyệt tải sớm. href PHẢI khớp src của <img> đó. --}}
-        <link rel="preload" as="image" fetchpriority="high"
-              href="{{ asset('images/offers/offer-register-640.webp') }}">
+        {{-- LCP trang chủ (PageSpeed 12/2026) là ảnh thẻ ĐẦU của "Các điểm đến thu hút" (components/home/destinations) —
+             preload từ <head> để tải ngay, không đợi tới lúc parser gặp <img>. imagesrcset/imagesizes PHẢI khớp <img> đó
+             để trình duyệt dùng lại đúng file đã preload. (Banner "Ưu đãi" không còn ở màn hình đầu nên bỏ preload.) --}}
+        @php($lcpDestination = \Modules\BladeThemeV1\Support\HomeDestinations::all()[0] ?? null)
+        @if ($lcpDestination && $lcpDestination['image'])
+            <link rel="preload" as="image" fetchpriority="high" href="{{ $lcpDestination['image'] }}"
+                  @if ($lcpDestination['srcset']) imagesrcset="{{ $lcpDestination['srcset'] }}" imagesizes="(max-width: 1023px) 40vw, 200px" @endif>
+        @endif
     @endpush
 @endif
 
