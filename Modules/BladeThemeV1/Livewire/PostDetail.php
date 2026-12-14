@@ -45,7 +45,9 @@ class PostDetail extends Component
         // Gắn id vào từng heading H2-H6 server-side + build cây mục lục 1 lần khi mount (nội
         // dung bài không đổi trong vòng đời request), xem TableOfContents::build().
         // Link nội bộ dán từ Facebook mang theo rel="nofollow" + ?fbclid=, xem InternalLinks::clean().
-        $toc = TableOfContents::build(InternalLinks::clean($this->post->content ?? ''));
+        // Link tới bài đã lên lịch nhưng chưa tới giờ đăng thì tạm hiện chữ thường, xem
+        // InternalLinks::unlinkUnpublishedPosts() — để bài cha/bài con liên kết 2 chiều không lỗi 404.
+        $toc = TableOfContents::build(InternalLinks::unlinkUnpublishedPosts(InternalLinks::clean($this->post->content ?? '')));
         // Ảnh trong bài lazy-load + bảng có khung cuộn ngang, xem ContentMarkup::enhance().
         $this->contentWithIds = ContentMarkup::enhance($toc['content']);
         $this->tocItems = $toc['items'];

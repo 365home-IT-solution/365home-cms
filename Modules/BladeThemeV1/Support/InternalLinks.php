@@ -4,6 +4,7 @@ namespace Modules\BladeThemeV1\Support;
 
 use DOMDocument;
 use DOMElement;
+use Modules\Post\Entities\Post;
 
 class InternalLinks
 {
@@ -71,6 +72,81 @@ class InternalLinks
 
         if (!$changed) {
             return $html;
+        }
+
+        $body = $dom->getElementsByTagName('body')->item(0);
+        if (!$body) {
+            return $html;
+        }
+
+        $content = '';
+        foreach ($body->childNodes as $child) {
+            $content .= $dom->saveHTML($child);
+        }
+
+        return $content !== '' ? $content : $html;
+    }
+
+    /**
+     * Bỏ thẻ <a> (giữ nguyên chữ bên trong) cho link tới /bai-viet/<slug> mà bài đó CÓ trong DB
+     * nhưng chưa công khai: nháp, hoặc đã lên lịch mà chưa tới published_at.
+     *
+     * Cụm bài cha – bài con cần link 2 chiều, nhưng bài lên lịch đăng lệch ngày nhau: bài cha đăng
+     * trước sẽ có link xuống bài con chưa tới giờ (đang 404). Viết sẵn link trong nội dung, lúc
+     * render link nào chưa tới giờ thì hiện chữ thường; tới giờ đăng bài con, link tự hiện ra mà
+     * không phải sửa lại bài cha. Slug không tồn tại trong DB (vd đã 301 sang bài khác ở
+     * Routes/web.php) không đụng tới.
+     */
+    public static function unlinkUnpublishedPosts(string $html): string
+    {
+        if (trim($html) === '' || stripos($html, '/bai-viet/') === false) {
+            return $html;
+        }
+
+        $dom = new DOMDocument();
+        libxml_use_internal_errors(true);
+        $dom->loadHTML(mb_convert_encoding($html, 'HTML-ENTITIES', 'UTF-8'));
+        libxml_clear_errors();
+
+        $linksBySlug = [];
+        foreach ($dom->getElementsByTagName('a') as $link) {
+            if (!$link instanceof DOMElement) {
+                continue;
+            }
+            $href = trim($link->getAttribute('href'));
+            if ($href === '' || !self::isInternal($href)) {
+                continue;
+            }
+            $path = (string) parse_url(str_starts_with($href, '//') ? 'https:' . $href : $href, PHP_URL_PATH);
+            if (preg_match('#^/bai-viet/([^/?\#]+)/?$#', $path, $m)) {
+                $linksBySlug[rawurldecode($m[1])][] = $link;
+            }
+        }
+
+        if (!$linksBySlug) {
+            return $html;
+        }
+
+        $slugs = array_keys($linksBySlug);
+        $existing = Post::query()->whereIn('slug', $slugs)->pluck('slug')->all();
+        $visible = Post::query()->publiclyVisible()->whereIn('slug', $slugs)->pluck('slug')->all();
+        $hidden = array_diff($existing, $visible);
+
+        if (!$hidden) {
+            return $html;
+        }
+
+        foreach ($hidden as $slug) {
+            foreach ($linksBySlug[$slug] as $link) {
+                $parent = $link->parentNode;
+                if (!$parent) {
+                    continue;
+                }
+                while ($link->firstChild) {
+                    $parent->insertBefore($link->firstChild, $link);
+                }
+                $parent->removeChild($link);
+            }
         }
 
         $body = $dom->getElementsByTagName('body')->item(0);
