@@ -39,7 +39,7 @@
     @else
         {{-- H1 theo loại hình + khu vực (vd "Homestay tại Thành phố Cần Thơ") thay cho "Tìm kiếm phòng" chung chung —
              trang /{type}/{location} là trang đích SEO cho từ khoá đặt phòng theo khu vực. --}}
-        <h1 class="sr-only">{{ ($typeNameDisplay || $province) ? trim(($typeNameDisplay ?: 'Phòng') . ' tại ' . $locationName) : 'Tìm kiếm phòng' }}</h1>
+        <h1 class="sr-only">{{ ($h1Override ?? null) ?: (($typeNameDisplay || $province) ? trim(($typeNameDisplay ?: 'Phòng') . ' tại ' . $locationName) : 'Tìm kiếm phòng') }}</h1>
     @endif
 
     <link rel="stylesheet" href="{{ asset('css/search-page.min.css') }}?v={{ filemtime(public_path('css/search-page.min.css')) }}">

@@ -19,10 +19,10 @@ class HomeBranchCards
 {
     private const CACHE_TTL_MINUTES = 60;
 
-    /** @return array<int, array{name: string, url: string, ward: ?string, rooms: int, hourly: ?int, overnight: ?int, daily: ?int}> */
+    /** @return array<int, array{name: string, url: string, ward: ?string, rooms: int, hourly: ?int, overnight: ?int, daily: ?int, room_list: array<int, array{name: string, url: string, price: ?int}>}> */
     public static function canTho(): array
     {
-        return Cache::remember('home-branch-cards:v1:can-tho', now()->addMinutes(self::CACHE_TTL_MINUTES), function () {
+        return Cache::remember('home-branch-cards:v2:can-tho', now()->addMinutes(self::CACHE_TTL_MINUTES), function () {
             return ProvinceBranch::where('status', true)
                 ->with(['category', 'province', 'ward'])
                 ->get()
@@ -60,10 +60,12 @@ class HomeBranchCards
         }
 
         $categoryIds = Category::where('parent_id', $branch->id)->pluck('id')->push($branch->id);
-        $roomIds = Product::where(['is_activated' => true, 'is_in_stock' => true, 'type' => 'simple'])
+        $rooms = Product::where(['is_activated' => true, 'is_in_stock' => true, 'type' => 'simple'])
             ->activeBranch()
             ->whereHas('categories', fn ($q) => $q->whereIn('categories.id', $categoryIds))
-            ->pluck('id');
+            ->orderBy('sort_order')
+            ->get(['id', 'name', 'slug']);
+        $roomIds = $rooms->pluck('id');
 
         if ($roomIds->isEmpty()) {
             return null;
@@ -79,14 +81,25 @@ class HomeBranchCards
         $isOvernight = fn ($s) => (bool) $s->over_night || (bool) $s->timeSlot?->over_night;
         $isDaily = fn ($s) => $s->timeSlot?->type === 'date';
 
+        $branchUrl = url('/' . $loc['type_url_slug'] . '/' . $loc['province_slug'] . '/' . $branch->slug);
+        // Danh sách phòng (tên + giá khung giờ thấp nhất) in sẵn trong HTML trang chủ — người tìm "homestay cần thơ" muốn
+        // xem danh sách chỗ ở để chọn; đồng thời là link nội bộ thật từ trang chủ tới từng phòng.
+        $roomMin  = $slots->reject($isDaily)->groupBy('room_id')->map(fn ($c) => (int) $c->min('price'));
+        $roomList = $rooms->take(8)->map(fn ($r) => [
+            'name'  => trim((string) preg_replace('/\s+/u', ' ', (string) $r->name)),
+            'url'   => $branchUrl . '/' . $r->slug,
+            'price' => $roomMin->get($r->id) ?: null,
+        ])->values()->all();
+
         return [
             'name'      => trim((string) preg_replace('/\s+/u', ' ', (string) $branch->name)),
-            'url'       => url('/' . $loc['type_url_slug'] . '/' . $loc['province_slug'] . '/' . $branch->slug),
+            'url'       => $branchUrl,
             'ward'      => $pb->ward?->name,
             'rooms'     => $roomIds->count(),
             'hourly'    => $min($slots->reject(fn ($s) => $isOvernight($s) || $isDaily($s))),
             'overnight' => $min($slots->filter(fn ($s) => $isOvernight($s) && ! $isDaily($s))),
             'daily'     => $min($slots->filter($isDaily)),
+            'room_list' => $roomList,
         ];
     }
 }

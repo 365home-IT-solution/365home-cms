@@ -1269,9 +1269,21 @@ class BladeThemeV1Controller extends Controller
             $seoData['robots'] = 'noindex, follow';
         }
 
+        // Từ khoá "homestay cần thơ" có trang đích là TRANG CHỦ (12/2026). Trang danh sách /homestay/can-tho từng được
+        // Google chọn thay (title/H1 "Homestay tại Thành phố Cần Thơ" khớp đúng cụm) → 2 trang tranh nhau, thứ hạng nhảy
+        // 8 ↔ 40-100. Đặt title/H1/description theo hướng "danh sách phòng", để cụm chính về trang chủ (trang này đã có
+        // link "homestay Cần Thơ 365 Home" trỏ về trang chủ).
+        $h1Override = null;
+        if ($type === 'homestay' && $location === 'can-tho') {
+            $seoData['seo_title']       = 'Danh sách phòng homestay ở Cần Thơ: giá, lịch trống | 365 HOME';
+            $seoData['seo_description'] = 'Toàn bộ phòng homestay 365 Home ở Ninh Kiều, Cần Thơ: giá từng khung giờ, lịch trống, ảnh phòng. Đặt theo giờ, qua đêm hoặc theo ngày.';
+            $h1Override                 = 'Danh sách phòng homestay ở Cần Thơ';
+        }
+
         $seoData = $this->paginatedSeo($seoData, $request);
 
         return view('bladethemev1::pages.product.search', [
+            'h1Override'       => $h1Override,
             'seoData'          => $seoData,
             'primaryColor'     => $this->primaryColor,
             'primaryColorRgb'  => $this->primaryColorRgb,

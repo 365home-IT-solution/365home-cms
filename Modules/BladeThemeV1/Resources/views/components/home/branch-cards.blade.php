@@ -48,6 +48,13 @@
                         </div>
                         @endif
                     </dl>
+                    @if (!empty($homeBranchCard['room_list']))
+                        <ul class="mt-3 flex flex-wrap gap-1.5" aria-label="Phòng tại {{ $homeBranchCard['name'] }}">
+                            @foreach ($homeBranchCard['room_list'] as $homeRoom)
+                                <li><a href="{{ $homeRoom['url'] }}" class="inline-block rounded-full bg-white border border-gray-200 px-2.5 py-1 text-xs text-gray-700 hover:border-gray-400">{{ $homeRoom['name'] }}{{ $homeRoom['price'] ? ' · từ ' . \Modules\BladeThemeV1\Support\HomeBranchCards::vnd($homeRoom['price']) : '' }}</a></li>
+                            @endforeach
+                        </ul>
+                    @endif
                     <a href="{{ $homeBranchCard['url'] }}" class="mt-3 inline-block text-sm font-semibold text-primary hover:underline">Xem phòng và lịch trống</a>
                 </li>
             @endforeach

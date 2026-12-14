@@ -14,7 +14,7 @@ use Modules\Product\App\Models\Product;
  */
 class HomeInternalLinks
 {
-    private const CACHE_KEY = 'home-internal-links:v3';
+    private const CACHE_KEY = 'home-internal-links:v4';
 
     // Bài viết về địa phương KHÁC Cần Thơ (trang chủ nhắm Cần Thơ) — nhận theo từ khoá trong tiêu đề,
     // gom vào nhóm khu vực tương ứng thay vì nằm lẫn trong "Cẩm nang & tin tức".
@@ -22,6 +22,8 @@ class HomeInternalLinks
         'Lâm Đồng' => '/đà lạt|lâm đồng|da lat|dalat/iu',
     ];
     private const CACHE_TTL_MINUTES = 30;
+
+    private const CAN_THO_RE = '/cần thơ|ninh kiều|an bình|xuân thủy|đhct/iu';
 
     public static function get(): array
     {
@@ -56,7 +58,12 @@ class HomeInternalLinks
             uasort($regions, fn ($x, $y) => ($y['rooms'] ?? 0) <=> ($x['rooms'] ?? 0));
 
             return [
-                'posts'    => array_slice($general, 0, 6),
+                // "Cẩm nang & tin tức" ưu tiên bài về Cần Thơ (trang chủ là trang đích "homestay cần thơ", 12/2026) —
+                // trước đây 6 bài mới nhất bất kỳ (đợt bài Vĩnh Long chiếm hết), làm loãng chủ đề trang chủ.
+                'posts'    => array_slice(array_merge(
+                    array_values(array_filter($general, fn ($p) => preg_match(self::CAN_THO_RE, $p['title']) === 1)),
+                    array_values(array_filter($general, fn ($p) => preg_match(self::CAN_THO_RE, $p['title']) !== 1))
+                ), 0, 6),
                 'regions'  => $regions,
                 ...$data,
             ];
@@ -69,7 +76,7 @@ class HomeInternalLinks
             ->with('media')
             ->latestPublished()
             ->latest('id')
-            ->limit(12)
+            ->limit(40)
             ->get(['id', 'title', 'slug', 'summary', 'published_at', 'created_at'])
             ->map(function (Post $post) {
                 $media = $post->getFirstMedia('Ảnh chính');

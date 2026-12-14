@@ -21,7 +21,7 @@ class HomeDestinations
     /** @return array<int, array{name: string, province: string, url: string, image: ?string, srcset: ?string, branches: int, rooms: int}> */
     public static function all(): array
     {
-        return Cache::remember('home-destinations:v5', now()->addMinutes(self::CACHE_TTL_MINUTES), function () {
+        return Cache::remember('home-destinations:v6', now()->addMinutes(self::CACHE_TTL_MINUTES), function () {
             $cards = [];
             foreach (app(AvailableProvinceService::class)->get() as $p) {
                 $card = self::card((int) $p['id']);
@@ -29,8 +29,8 @@ class HomeDestinations
                     $cards[] = $card;
                 }
             }
-            // Nhiều phòng xếp trước.
-            usort($cards, fn ($a, $b) => $b['rooms'] <=> $a['rooms']);
+            // Cần Thơ luôn đứng đầu (trang chủ là trang đích "homestay cần thơ", 12/2026), các tỉnh khác nhiều phòng xếp trước.
+            usort($cards, fn ($a, $b) => [($b['slug'] ?? '') === 'can-tho', $b['rooms']] <=> [($a['slug'] ?? '') === 'can-tho', $a['rooms']]);
 
             return $cards;
         });
