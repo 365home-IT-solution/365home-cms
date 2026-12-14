@@ -14,7 +14,7 @@ use Modules\Product\App\Models\Product;
  */
 class HomeInternalLinks
 {
-    private const CACHE_KEY = 'home-internal-links:v4';
+    private const CACHE_KEY = 'home-internal-links:v5';
 
     // Bài viết về địa phương KHÁC Cần Thơ (trang chủ nhắm Cần Thơ) — nhận theo từ khoá trong tiêu đề,
     // gom vào nhóm khu vực tương ứng thay vì nằm lẫn trong "Cẩm nang & tin tức".
@@ -23,7 +23,7 @@ class HomeInternalLinks
     ];
     private const CACHE_TTL_MINUTES = 30;
 
-    private const CAN_THO_RE = '/cần thơ|ninh kiều|an bình|xuân thủy|đhct/iu';
+    private const CAN_THO_RE = '/cần thơ|ninh kiều|xuân thủy|đhct/iu'; // không dùng "an bình": trùng "cù lao An Bình" (Vĩnh Long)
 
     public static function get(): array
     {
