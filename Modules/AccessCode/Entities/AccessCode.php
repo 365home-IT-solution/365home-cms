@@ -243,4 +243,14 @@ class AccessCode extends Model
         
         return $code;
     }
+
+    /**
+     * Mã cổng để HIỂN THỊ cho khách: bàn phím khoá TTLock cần nhấn "#" sau mã để xác nhận, nên trả
+     * sẵn "482913#" — khách nhập đúng như thấy trên app. Mã lỡ lưu sẵn "#" không bị thành "##".
+     * Cột code trong DB giữ nguyên (không có "#"), chỉ đổi lúc trả ra API.
+     */
+    public function keypadCode(): ?string
+    {
+        return filled($this->code) ? rtrim($this->code, "#") . "#" : null;
+    }
 }

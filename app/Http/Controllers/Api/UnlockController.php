@@ -188,7 +188,7 @@ class UnlockController extends Controller
                 'success'  => false,
                 'type'     => 'manual',
                 'message'  => 'Vui lòng nhập mã cổng vào khóa.',
-                'passcode' => $accessCode?->code,
+                'passcode' => $accessCode?->keypadCode(),
             ]);
         }
 
@@ -229,7 +229,7 @@ class UnlockController extends Controller
                 'success'  => false,
                 'type'     => 'ttlock_fallback',
                 'message'  => 'Không thể mở cổng tự động (khóa ngoại tuyến). Vui lòng nhập mã cổng thủ công vào khóa.',
-                'passcode' => $accessCode->code,
+                'passcode' => $accessCode->keypadCode(),
             ]);
         }
 

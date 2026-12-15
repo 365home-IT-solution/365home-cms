@@ -1626,7 +1626,7 @@ class OrderController extends Controller
                 'type'           => 'ttlock',
                 'can_unlock'     => $product->emergency_locked_at === null,
                 'is_emergency_locked' => $product->emergency_locked_at !== null,
-                'gate_password'  => $accessCode?->code,
+                'gate_password'  => $accessCode?->keypadCode(), // có "#" ở cuối, xem AccessCode::keypadCode()
                 'status'         => $accessCode?->status,
                 'valid_from'     => $accessCode?->valid_from?->toIso8601String(),
                 'valid_until'    => $accessCode?->valid_until?->toIso8601String(),
