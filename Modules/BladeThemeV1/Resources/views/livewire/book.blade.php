@@ -11,6 +11,19 @@
         <symbol id="bk-moon" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M9.528 1.718a.75.75 0 0 1 .162.819A8.97 8.97 0 0 0 9 6a9 9 0 0 0 9 9 8.97 8.97 0 0 0 3.463-.69.75.75 0 0 1 .981.98 10.503 10.503 0 0 1-9.694 6.46c-5.799 0-10.5-4.7-10.5-10.5 0-4.368 2.667-8.112 6.46-9.694a.75.75 0 0 1 .818.162Z" clip-rule="evenodd"/></symbol>
         <symbol id="bk-sun" viewBox="0 0 16 16"><path d="M8 1a.75.75 0 0 1 .75.75v1.5a.75.75 0 0 1-1.5 0v-1.5A.75.75 0 0 1 8 1ZM10.5 8a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0ZM12.95 4.11a.75.75 0 1 0-1.06-1.06l-1.062 1.06a.75.75 0 0 0 1.061 1.062l1.06-1.061ZM15 8a.75.75 0 0 1-.75.75h-1.5a.75.75 0 0 1 0-1.5h1.5A.75.75 0 0 1 15 8ZM11.89 12.95a.75.75 0 0 0 1.06-1.06l-1.06-1.062a.75.75 0 0 0-1.062 1.061l1.061 1.06ZM8 12a.75.75 0 0 1 .75.75v1.5a.75.75 0 0 1-1.5 0v-1.5A.75.75 0 0 1 8 12ZM5.172 11.89a.75.75 0 0 0-1.061-1.062L3.05 11.89a.75.75 0 1 0 1.06 1.06l1.06-1.06ZM4 8a.75.75 0 0 1-.75.75h-1.5a.75.75 0 0 1 0-1.5h1.5A.75.75 0 0 1 4 8ZM4.11 5.172A.75.75 0 0 0 5.173 4.11L4.11 3.05a.75.75 0 1 0-1.06 1.06l1.06 1.06Z"/></symbol>
     </svg>
+    {{-- Nút "Xem phòng" cạnh tên phòng (chỉ trang chủ — xem book/_desktop-grid + book/_mobile): khai
+         báo kiểu MỘT LẦN ở đây, cùng lý do với sprite icon bên trên — inline style lặp lại trên từng
+         phòng sẽ in thừa ~600 ký tự/phòng (bảng 23 phòng = ~13KB HTML thừa). KHÔNG dùng class Tailwind:
+         CSS theme là bundle build sẵn, class chưa từng dùng ở đâu (vd bg-green-700) không có trong bundle
+         nên nút sẽ mất nền, còn text-white thì có → chữ trắng trên nền trắng, không nhìn thấy. --}}
+    <style>
+        .book-room-view-btn{display:inline-flex;align-items:center;gap:3px;margin-left:8px;padding:3px 10px;border-radius:9999px;background:var(--color-primary,#0f766e);color:#fff;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;font-style:normal;font-size:12px;font-weight:600;line-height:1.4;text-decoration:none;vertical-align:middle;white-space:nowrap}
+        .book-room-view-btn::after{content:"\203A";font-size:14px;line-height:1}
+        .book-room-view-btn:hover{filter:brightness(1.12)}
+        /* Giữ nguyên chiều cao dòng tên phòng (25px — đúng bằng lúc có icon flash 28px, margin-top -3px):
+           cột "THỜI GIAN" căn theo spacer riêng, nên dòng này thấp đi 2px là lịch lệch khỏi cột ngày. */
+        .book-dt-room-name:has(.book-room-view-btn){min-height:25px}
+    </style>
     {{-- Đối chiếu layout server đã in với bề rộng màn hình thật (breakpoint lg = 1024px, cùng mốc
          với lg:hidden / hidden lg:block của 2 layout): lệch thì bỏ lựa chọn đang dở (ô của layout cũ
          sắp bị thay) rồi nhờ server in lại layout đúng. Cũng chạy khi xoay máy/đổi kích thước cửa sổ

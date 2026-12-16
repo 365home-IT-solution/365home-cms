@@ -97,8 +97,11 @@
                                 @else
                                     {{ $room->name }}
                                 @endif
-                                @if($roomHasDiscount)
+                                @if($roomHasDiscount && !$this->compactDays)
                                     <img src="{{ asset('images/flash-sale-static.webp') }}" alt="" class="book-room-flash-icon" width="28" height="28">
+                                @endif
+                                @if($this->compactDays && !empty($roomDetailUrls[$room->id]))
+                                    <a href="{{ $roomDetailUrls[$room->id] }}" class="book-room-view-btn">Xem phòng</a>
                                 @endif
                             </h3>
 
