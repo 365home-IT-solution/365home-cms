@@ -872,7 +872,7 @@
         @php($homeFaqs = [
             ['q' => '365 Home có những loại hình lưu trú nào?', 'a' => 'Hệ thống 365 Home cung cấp nhiều loại hình lưu trú gồm khách sạn, nhà nghỉ, villa, căn hộ, mini house và homestay, hỗ trợ đặt phòng theo giờ hoặc theo ngày.'],
             ['q' => 'Đặt phòng theo giờ tại 365 Home như thế nào?', 'a' => 'Khách chọn khung giờ nhận/trả phòng phù hợp ngay trên website hoặc ứng dụng 365 Home, hệ thống xác nhận đặt phòng ngay mà không cần gọi điện trước.'],
-            ['q' => 'Có thể hủy hoặc đổi lịch đặt phòng không?', 'a' => 'Chính sách hủy/đổi lịch có thể khác nhau theo từng loại phòng và thời điểm đặt, được hiển thị rõ trong bước đặt phòng trước khi thanh toán. Khách có thể liên hệ hotline để được hỗ trợ thêm.'],
+            ['q' => 'Có thể hủy hoặc đổi lịch đặt phòng không?', 'a' => 'Có. Hủy trong 1–3 giờ sau khi thanh toán được hoàn 70%; trong 3–6 giờ được hoàn 50%; sau 6 giờ không hoàn tiền nhưng được hỗ trợ đổi ngày hoặc nhận voucher. Dịp Lễ, Tết không áp dụng hủy/hoàn tiền. Xem chi tiết tại trang Nội quy và Quy định.'],
             ['q' => '365 Home có ứng dụng di động không?', 'a' => 'Có. Ứng dụng 365 Home có trên App Store và Google Play, cho phép đặt phòng, theo dõi đơn đặt và nhận ưu đãi.'],
             ['q' => 'An ninh phòng ở 365 Home ra sao?', 'a' => 'Nhiều phòng/chi nhánh được trang bị khoá điện tử thông minh, hỗ trợ quản lý và mở khoá từ xa, giúp đảm bảo an toàn và thuận tiện cho khách lưu trú.'],
             ['q' => 'Homestay tự check-in là gì?', 'a' => 'Là hình thức lưu trú không cần lễ tân: khách đặt và thanh toán trực tuyến, nhận mã mở cửa rồi tự vào phòng bằng khoá thông minh trong khung giờ đã đặt.'],
