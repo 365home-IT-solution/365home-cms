@@ -1105,8 +1105,11 @@
                                     </div>
                                 @endif
 
-                                {{-- Chi tiết khuyến mãi (CHỈ hiển thị nếu KHÔNG phải full booking) --}}
-                                @if ($promoDiscountAmount > 0 && !$hasFullDayBooking)
+                                {{-- Khuyến mãi của NGÀY LẺ. Ngày đặt full đã đổi sang ưu đãi Full phòng nên không
+                                     còn khuyến mãi (xem calculateTotal()), nhưng ngày lẻ trong cùng đơn thì vẫn có.
+                                     Trước đây ẩn hẳn dòng này khi đơn có ngày full → khách lấy "Giá cơ bản trừ Giảm
+                                     Full phòng" không ra bằng tổng, thiếu đúng phần khuyến mãi của ngày lẻ. --}}
+                                @if ($promoDiscountAmount > 0)
                                     <div class="flex items-center justify-between">
                                         <span class="text-[#717171]">Khuyến mãi</span>
                                         <span class="font-semibold text-primary">-{{ number_format($promoDiscountAmount, 0, ',', '.') }}đ</span>
@@ -1206,7 +1209,7 @@
                     <div class="text-left mt-4">
                         @if ($hasFullDayBooking)
                             <p class="text-primary text-xs">
-                                * Đã áp dụng ưu đãi đặc biệt cho Full phòng — các khuyến mãi khác không áp dụng khi đặt full phòng.
+                                * Đã áp dụng ưu đãi đặc biệt cho Full phòng — ngày đặt đủ khung giờ dùng ưu đãi này thay cho khuyến mãi của ngày đó.
                             </p>
                         @else
                             @php

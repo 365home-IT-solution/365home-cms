@@ -295,14 +295,31 @@ class GuestBookingController extends Controller
         $hasFullBooking = ! empty($slotSummary) && $this->checkFullDayBooking($slotSummary, $room);
 
         if ($hasFullBooking) {
+            // Ngày LẺ trong đơn vẫn giữ khuyến mãi, chỉ ngày đặt full mới bỏ — giống web
+            // (ProductDetail.php); full_booking_discount tính trên phần còn lại sau khuyến mãi.
+            $fullDates = $this->fullDayDates($slotSummary, $room);
+
+            if ($rtsCollection->isNotEmpty()) {
+                if ($request->input('type') === 'daily') {
+                    [$promotionDiscount, $appliedPromotions] = $this->applyDailyPromotions($rtsCollection, $slotSummary, $fullDates);
+                } else {
+                    [$promotionDiscount, $appliedPromotions] = $this->applyPromotions($rtsCollection, $slotSummary, $fullDates);
+                }
+
+                if ($this->roomQuantity > 1) {
+                    $promotionDiscount *= $this->roomQuantity;
+                    $appliedPromotions  = array_map(fn ($p) => ['discount_amount' => ($p['discount_amount'] ?? 0) * $this->roomQuantity] + $p, $appliedPromotions);
+                }
+            }
+
             // Quy tắc có thể là số tiền cố định → tính cho 1 phòng rồi nhân theo số phòng đặt.
-            [$systemDiscount, $appliedSystemDiscount] = $this->applyFullBookingDiscount($basePrice / $this->roomQuantity, $room);
+            [$systemDiscount, $appliedSystemDiscount] = $this->applyFullBookingDiscount(($basePrice - $promotionDiscount) / $this->roomQuantity, $room);
             if ($this->roomQuantity > 1) {
                 $systemDiscount                           *= $this->roomQuantity;
                 $appliedSystemDiscount['discount_amount']  = $systemDiscount;
             }
 
-            $couponBase = $basePrice - $systemDiscount;
+            $couponBase = $basePrice - $promotionDiscount - $systemDiscount;
             if (! empty($couponCodes)) {
                 [$couponDiscount, $appliedCoupons] = $this->applyGuestCoupons($couponCodes, $couponBase, $room, $rtsCollection, array_column($slotSummary, 'date'));
             }
@@ -1576,6 +1593,33 @@ class GuestBookingController extends Controller
         return false;
     }
 
+    /**
+     * Các ngày khách đặt HẾT khung giờ trong ngày. Ngày full đã hưởng full_booking_discount nên
+     * KHÔNG cộng thêm khuyến mãi của ngày đó, còn ngày LẺ trong cùng đơn vẫn giữ khuyến mãi — giống
+     * web (Modules/BladeThemeV1/Livewire/ProductDetail.php + public/js/alpine-blocks.js). Trước đây
+     * API bỏ khuyến mãi của CẢ đơn nên cùng một lựa chọn mà app tính cao hơn web.
+     */
+    private function fullDayDates(array $slotSummary, Product $room): array
+    {
+        if (empty($room->effective_full_booking_discount)) {
+            return [];
+        }
+
+        $totalSlots = $room->roomTimeSlots
+            ->filter(fn ($s) => is_null($s->date))
+            ->count();
+
+        if ($totalSlots === 0) {
+            return [];
+        }
+
+        return collect($slotSummary)
+            ->groupBy('date')
+            ->filter(fn ($dateSlots) => $dateSlots->count() === $totalSlots)
+            ->keys()
+            ->all();
+    }
+
     private function applyFullBookingDiscount(float $amount, Product $room): array
     {
         $rule     = $room->effective_full_booking_discount;
@@ -1618,7 +1662,7 @@ class GuestBookingController extends Controller
         ]];
     }
 
-    private function applyPromotions(Collection $rtsCollection, array $slotSummary = []): array
+    private function applyPromotions(Collection $rtsCollection, array $slotSummary = [], array $skipDates = []): array
     {
         $calculator = new PromotionCalculator();
         $rtsList    = $rtsCollection->values();
@@ -1629,6 +1673,11 @@ class GuestBookingController extends Controller
         foreach ($rtsList as $i => $rts) {
             $bookingDate = $slotSummary[$i]['date'] ?? null;
             if (! $bookingDate || ! $rts->timeSlot) {
+                continue;
+            }
+
+            // Ngày đặt full khung giờ: bỏ khuyến mãi, xem fullDayDates().
+            if (in_array($bookingDate, $skipDates, true)) {
                 continue;
             }
 
@@ -1653,7 +1702,7 @@ class GuestBookingController extends Controller
         return [(int) $totalDiscount, $applied];
     }
 
-    private function applyDailyPromotions(Collection $rtsCollection, array $nightSummary): array
+    private function applyDailyPromotions(Collection $rtsCollection, array $nightSummary, array $skipDates = []): array
     {
         $calculator    = new PromotionCalculator();
         $nightPriceMap = collect($nightSummary)->pluck('price', 'date');
@@ -1664,6 +1713,7 @@ class GuestBookingController extends Controller
         foreach ($rtsCollection as $rts) {
             $date = $rts->timeSlot?->label;
             if (! $date || ! $nightPriceMap->has($date)) continue;
+            if (in_array($date, $skipDates, true)) continue; // ngày full, xem fullDayDates()
 
             $price  = (float) $nightPriceMap->get($date);
             $result = $calculator->calculateForDate($rts, $price, $date);
@@ -1891,7 +1941,9 @@ class GuestBookingController extends Controller
         $systemDiscountInfo = null;
 
         if (! empty($slotSummary) && $this->checkFullDayBooking($slotSummary, $product)) {
-            [$systemDiscount, $systemDiscountInfo] = $this->applyFullBookingDiscount((float) $itemsSum, $product);
+            // Giống lúc tạo đơn: ngày lẻ vẫn giữ khuyến mãi, full_booking_discount tính trên phần còn lại.
+            [$promoDiscount] = $this->recomputePromotionDiscount($order, $this->fullDayDates($slotSummary, $product));
+            [$systemDiscount, $systemDiscountInfo] = $this->applyFullBookingDiscount((float) $itemsSum - $promoDiscount, $product);
         } else {
             [$promoDiscount] = $this->recomputePromotionDiscount($order);
             if (! empty($slotSummary)) {
@@ -1918,7 +1970,7 @@ class GuestBookingController extends Controller
         )->unique()->count());
     }
 
-    private function recomputePromotionDiscount(Order $order): array
+    private function recomputePromotionDiscount(Order $order, array $skipDates = []): array
     {
         $calculator    = new PromotionCalculator();
         $applied       = [];
@@ -1935,6 +1987,7 @@ class GuestBookingController extends Controller
             $dateRtsMap = $product->roomTimeSlots->whereNotNull('date')->keyBy(fn ($rts) => $rts->date->format('Y-m-d'));
             foreach ($order->items as $item) {
                 $date  = $item->checkin_date?->format('Y-m-d');
+                if ($date && in_array($date, $skipDates, true)) continue; // ngày full
                 $rts   = $date ? $dateRtsMap->get($date) : null;
                 $price = (float) $item->price;
                 $result = $calculator->calculateForDate($rts, $price, $date ?? '');
@@ -1946,6 +1999,7 @@ class GuestBookingController extends Controller
                 $rts       = $startTime ? $rtsMap->get($startTime) : null;
                 $date      = $item->checkin_date?->format('Y-m-d');
                 if (! $rts || ! $date || ! $rts->timeSlot) continue;
+                if (in_array($date, $skipDates, true)) continue; // ngày full
                 $result = $calculator->calculate($rts, $date);
                 $totalDiscount += $result['promo_discount'];
             }

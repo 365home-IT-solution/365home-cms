@@ -351,6 +351,33 @@ trait BuildsRoomBooking
         return false;
     }
 
+    /**
+     * Các ngày khách đặt HẾT khung giờ trong ngày. Ngày full đã hưởng full_booking_discount nên
+     * KHÔNG cộng thêm khuyến mãi của ngày đó, còn ngày LẺ trong cùng đơn vẫn giữ khuyến mãi — giống
+     * web (Modules/BladeThemeV1/Livewire/ProductDetail.php + public/js/alpine-blocks.js). Trước đây
+     * API bỏ khuyến mãi của CẢ đơn nên cùng một lựa chọn mà app tính cao hơn web.
+     */
+    private function fullDayDates(array $slotSummary, Product $room): array
+    {
+        if (empty($room->effective_full_booking_discount)) {
+            return [];
+        }
+
+        $totalSlots = $room->roomTimeSlots
+            ->filter(fn ($s) => is_null($s->date))
+            ->count();
+
+        if ($totalSlots === 0) {
+            return [];
+        }
+
+        return collect($slotSummary)
+            ->groupBy('date')
+            ->filter(fn ($dateSlots) => $dateSlots->count() === $totalSlots)
+            ->keys()
+            ->all();
+    }
+
     private function applyFullBookingDiscount(float $amount, Product $room): array
     {
         $rule     = $room->effective_full_booking_discount;
@@ -409,7 +436,7 @@ trait BuildsRoomBooking
 
     // ── Promotions ────────────────────────────────────────────────────────────
 
-    private function applyPromotions(Collection $rtsCollection, array $slotSummary = []): array
+    private function applyPromotions(Collection $rtsCollection, array $slotSummary = [], array $skipDates = []): array
     {
         $calculator = new PromotionCalculator();
         $rtsList    = $rtsCollection->values();
@@ -420,6 +447,11 @@ trait BuildsRoomBooking
         foreach ($rtsList as $i => $rts) {
             $bookingDate = $slotSummary[$i]['date'] ?? null;
             if (! $bookingDate || ! $rts->timeSlot) {
+                continue;
+            }
+
+            // Ngày đặt full khung giờ: bỏ khuyến mãi, xem fullDayDates().
+            if (in_array($bookingDate, $skipDates, true)) {
                 continue;
             }
 
@@ -444,7 +476,7 @@ trait BuildsRoomBooking
         return [(int) $totalDiscount, $applied];
     }
 
-    private function applyDailyPromotions(Collection $rtsCollection, array $nightSummary): array
+    private function applyDailyPromotions(Collection $rtsCollection, array $nightSummary, array $skipDates = []): array
     {
         $calculator    = new PromotionCalculator();
         $nightPriceMap = collect($nightSummary)->pluck('price', 'date');
@@ -455,6 +487,7 @@ trait BuildsRoomBooking
         foreach ($rtsCollection as $rts) {
             $date = $rts->timeSlot?->label;
             if (! $date || ! $nightPriceMap->has($date)) continue;
+            if (in_array($date, $skipDates, true)) continue; // ngày full, xem fullDayDates()
 
             $price  = (float) $nightPriceMap->get($date);
             $result = $calculator->calculateForDate($rts, $price, $date);

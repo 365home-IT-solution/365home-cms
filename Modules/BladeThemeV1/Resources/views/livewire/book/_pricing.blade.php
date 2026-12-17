@@ -28,8 +28,10 @@
                             </div>
                         </template>
 
-                        <!-- Chi tiết khuyến mãi (CHỈ hiển thị nếu KHÔNG phải full booking) -->
-                        <template x-if="totalPromoDiscount > 0 && !hasFullDayBooking">
+                        <!-- Khuyến mãi của NGÀY LẺ — ngày đặt full đổi sang ưu đãi Full phòng nên không còn
+                             khuyến mãi, ngày lẻ thì vẫn có. Ẩn dòng này đi thì "Giá cơ bản trừ Giảm Full phòng"
+                             không ra bằng tổng. -->
+                        <template x-if="totalPromoDiscount > 0">
                             <div class="ml-4 mb-2">
                                 <p class="text-sm text-primary font-semibold flex items-center gap-1">
                                     Khuyến mãi:
@@ -72,7 +74,7 @@
                              nên trước đây bị lặp 2 lần cùng 1 số tiền nếu tách riêng 2 khối). -->
                         <template x-if="hasFullDayBooking">
                             <div class="ml-4 mb-2 bg-primary/5 p-3 rounded border border-primary/30">
-                                <p class="text-sm text-primary font-semibold mb-1 flex items-center gap-1">
+                                <p x-show="totalPromoDiscount === 0" class="text-sm text-primary font-semibold mb-1 flex items-center gap-1">
                                     Khuyến mãi:
                                 </p>
                                 <p class="text-xs text-primary ml-4">
@@ -108,7 +110,7 @@
                                         Đã áp dụng ưu đãi đặc biệt cho Full phòng
                                     </p>
                                     <p class="text-orange-600 text-xs mt-1">
-                                        Không áp dụng cùng các khuyến mãi giảm giá khác
+                                        Ngày đặt đủ khung giờ dùng ưu đãi Full phòng thay cho khuyến mãi của ngày đó
                                     </p>
                                 </div>
                             </template>

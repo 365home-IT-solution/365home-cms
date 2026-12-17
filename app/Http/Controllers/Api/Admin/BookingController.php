@@ -314,8 +314,23 @@ class BookingController extends Controller
         $hasFullBooking = ! empty($slotSummary) && $this->checkFullDayBooking($slotSummary, $room);
 
         if ($hasFullBooking) {
+            // Ngày LẺ trong đơn vẫn giữ khuyến mãi, chỉ ngày đặt full mới bỏ — giống web
+            // (ProductDetail.php); full_booking_discount tính trên phần còn lại sau khuyến mãi.
+            $fullDates = $this->fullDayDates($slotSummary, $room);
+
+            if ($rtsCollection->isNotEmpty()) {
+                if ($request->input('type') === 'daily') {
+                    [$promotionDiscount, $appliedPromotions] = $this->applyDailyPromotions($rtsCollection, $slotSummary, $fullDates);
+                } else {
+                    [$promotionDiscount, $appliedPromotions] = $this->applyPromotions($rtsCollection, $slotSummary, $fullDates);
+                }
+
+                $promotionDiscount *= $this->roomQuantity;
+                $appliedPromotions  = array_map(fn ($p) => ['discount_amount' => ($p['discount_amount'] ?? 0) * $this->roomQuantity] + $p, $appliedPromotions);
+            }
+
             // Quy tắc có thể là số tiền cố định → tính cho 1 phòng rồi nhân theo số phòng đặt.
-            [$systemDiscount, $appliedSystemDiscount] = $this->applyFullBookingDiscount($basePrice / $this->roomQuantity, $room);
+            [$systemDiscount, $appliedSystemDiscount] = $this->applyFullBookingDiscount(($basePrice - $promotionDiscount) / $this->roomQuantity, $room);
             $systemDiscount                           *= $this->roomQuantity;
             $appliedSystemDiscount['discount_amount']  = $systemDiscount;
         } else {
