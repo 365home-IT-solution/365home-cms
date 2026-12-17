@@ -259,28 +259,30 @@ class OrderExtraBookingService
                 // Áp đúng điều kiện giảm giá cấu hình ở SettingBook (full_booking_discount,
                 // bulk_discount_rules, khuyến mãi theo khung giờ/ngày) — khớp 100% cách tính lúc
                 // đặt đơn mới (BookingController::store). Không áp coupon (API không nhận coupon_codes).
-                $hasFullBooking = ! empty($roomAddedItems) && $this->discountCalculator->checkFullDayBooking($roomAddedItems, $roomAdditionRoom);
+                // Chỉ NGÀY FULL trong phần thêm mới này mới bị bỏ khuyến mãi — ngày lẻ trong cùng
+                // đợt thêm vẫn giữ khuyến mãi (xem RoomDiscountCalculator::fullDayDates()).
+                $fullDates      = ! empty($roomAddedItems) ? $this->discountCalculator->fullDayDates($roomAddedItems, $roomAdditionRoom) : [];
+                $hasFullBooking = ! empty($fullDates);
+
+                $promotionDiscount = 0;
+                $appliedPromotions = [];
+                if ($rtsCollection->isNotEmpty()) {
+                    $promotionMethod = $roomAddition['type'] === 'daily' ? 'applyDailyPromotions' : 'applyPromotions';
+                    [$promotionDiscount, $appliedPromotions] = $this->discountCalculator->$promotionMethod($rtsCollection, $roomAddedItems, $fullDates);
+                    // $roomAddedItems giữ giá 1 phòng → khuyến mãi nhân theo số phòng.
+                    $promotionDiscount *= $roomQty;
+                    $appliedPromotions  = array_map(fn ($p) => ['discount_amount' => ($p['discount_amount'] ?? 0) * $roomQty] + $p, $appliedPromotions);
+                }
 
                 if ($hasFullBooking) {
-                    // Quy tắc có thể là số tiền cố định → tính cho 1 phòng rồi nhân theo số phòng.
-                    [$systemDiscount, $appliedSystemDiscount] = $this->discountCalculator->applyFullBookingDiscount($roomAddedPrice / $roomQty, $roomAdditionRoom);
+                    // Quy tắc có thể là số tiền cố định → tính trên (tổng thêm - khuyến mãi ngày lẻ) cho 1
+                    // phòng rồi nhân theo số phòng — khớp cách tính lúc đặt đơn mới.
+                    [$systemDiscount, $appliedSystemDiscount] = $this->discountCalculator->applyFullBookingDiscount(($roomAddedPrice - $promotionDiscount) / $roomQty, $roomAdditionRoom);
                     $systemDiscount                         *= $roomQty;
                     if ($appliedSystemDiscount) {
                         $appliedSystemDiscount['discount_amount'] = $systemDiscount;
                     }
-                    $promotionDiscount    = 0;
-                    $appliedPromotions    = [];
                 } else {
-                    $promotionDiscount = 0;
-                    $appliedPromotions = [];
-                    if ($rtsCollection->isNotEmpty()) {
-                        $promotionMethod = $roomAddition['type'] === 'daily' ? 'applyDailyPromotions' : 'applyPromotions';
-                        [$promotionDiscount, $appliedPromotions] = $this->discountCalculator->$promotionMethod($rtsCollection, $roomAddedItems);
-                        // $roomAddedItems giữ giá 1 phòng → khuyến mãi nhân theo số phòng.
-                        $promotionDiscount *= $roomQty;
-                        $appliedPromotions  = array_map(fn ($p) => ['discount_amount' => ($p['discount_amount'] ?? 0) * $roomQty] + $p, $appliedPromotions);
-                    }
-
                     $systemDiscount        = 0;
                     $appliedSystemDiscount = null;
                     if (! empty($roomAddedItems)) {

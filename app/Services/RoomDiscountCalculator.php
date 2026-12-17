@@ -16,10 +16,17 @@ use Modules\Product\App\Models\Product;
  */
 class RoomDiscountCalculator
 {
-    public function checkFullDayBooking(array $slotSummary, Product $room): bool
+    /**
+     * Các ngày khách đặt HẾT khung giờ trong ngày (của phần đang xử lý — có thể là slot thêm
+     * mới qua OrderExtraBookingService). Ngày full dùng full_booking_discount nên KHÔNG cộng
+     * thêm khuyến mãi của ngày đó, còn ngày LẺ trong cùng phần vẫn giữ khuyến mãi — khớp
+     * BookingController/GuestBookingController::fullDayDates(). Trước đây hễ có 1 ngày full là
+     * bỏ khuyến mãi của CẢ phần thêm, kể cả ngày lẻ trong đó.
+     */
+    public function fullDayDates(array $slotSummary, Product $room): array
     {
         if (empty($room->effective_full_booking_discount)) {
-            return false;
+            return [];
         }
 
         $totalSlots = $room->roomTimeSlots
@@ -27,18 +34,19 @@ class RoomDiscountCalculator
             ->count();
 
         if ($totalSlots === 0) {
-            return false;
+            return [];
         }
 
-        $slotsByDate = collect($slotSummary)->groupBy('date');
+        return collect($slotSummary)
+            ->groupBy('date')
+            ->filter(fn ($dateSlots) => $dateSlots->count() === $totalSlots)
+            ->keys()
+            ->all();
+    }
 
-        foreach ($slotsByDate as $dateSlots) {
-            if ($dateSlots->count() === $totalSlots) {
-                return true;
-            }
-        }
-
-        return false;
+    public function checkFullDayBooking(array $slotSummary, Product $room): bool
+    {
+        return ! empty($this->fullDayDates($slotSummary, $room));
     }
 
     public function applyFullBookingDiscount(float $amount, Product $room): array
@@ -86,7 +94,7 @@ class RoomDiscountCalculator
         return [$discount, $info];
     }
 
-    public function applyPromotions(Collection $rtsCollection, array $slotSummary = []): array
+    public function applyPromotions(Collection $rtsCollection, array $slotSummary = [], array $skipDates = []): array
     {
         $calculator = new PromotionCalculator();
         $rtsList    = $rtsCollection->values();
@@ -98,6 +106,9 @@ class RoomDiscountCalculator
             $bookingDate = $slotSummary[$i]['date'] ?? null;
             if (! $bookingDate || ! $rts->timeSlot) {
                 continue;
+            }
+            if (in_array($bookingDate, $skipDates, true)) {
+                continue; // ngày full, xem fullDayDates()
             }
 
             $result = $calculator->calculate($rts, $bookingDate);
@@ -122,7 +133,7 @@ class RoomDiscountCalculator
         return [(int) $totalDiscount, $applied];
     }
 
-    public function applyDailyPromotions(Collection $rtsCollection, array $nightSummary): array
+    public function applyDailyPromotions(Collection $rtsCollection, array $nightSummary, array $skipDates = []): array
     {
         $calculator    = new PromotionCalculator();
         $nightPriceMap = collect($nightSummary)->pluck('price', 'date');
@@ -134,6 +145,9 @@ class RoomDiscountCalculator
             $date = $rts->timeSlot?->label;
             if (! $date || ! $nightPriceMap->has($date)) {
                 continue;
+            }
+            if (in_array($date, $skipDates, true)) {
+                continue; // ngày full, xem fullDayDates()
             }
 
             $price  = (float) $nightPriceMap->get($date);
