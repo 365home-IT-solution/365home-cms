@@ -15,8 +15,13 @@ use Modules\Product\App\Models\Product;
 // hiện card villa thay vì lưới khung giờ. Giờ ưu tiên tỉnh/chi nhánh có phòng đặt theo KHUNG GIỜ
 // (cùng điều kiện "bookable" với Modules\BladeThemeV1\Support\BranchBookConfig::build()); không tỉnh
 // nào có thì giữ nguyên hành vi cũ. Thứ tự tỉnh trong danh sách chọn KHÔNG đổi (app dùng chung).
+// Tỉnh trong PREFERRED_SLUGS (Cần Thơ — nơi có hầu hết chi nhánh) được xét TRƯỚC: từ khi Đà Lạt cũng có
+// phòng khung giờ, khách mới (máy/phiên chưa lưu home_province_id) bị mặc định vào Đà Lạt.
 class HomeDefaultBranch
 {
+    /** Slug tỉnh ưu tiên làm mặc định, theo thứ tự (so khớp kiểu "chứa"). */
+    private const PREFERRED_SLUGS = ['can-tho'];
+
     /**
      * @param  array<int, array{id: int|string}>  $provinces  AvailableProvinceService::get()
      * @return array{province: ?Province, branches: array}  branches: cấu trúc của
@@ -26,12 +31,7 @@ class HomeDefaultBranch
     {
         $fallback = null;
 
-        foreach ($provinces as $row) {
-            $province = Province::find($row['id']);
-            if (! $province) {
-                continue;
-            }
-
+        foreach (self::orderedProvinces($provinces) as $province) {
             $data = SearchController::branchesDataForProvince($province);
             // branchesDataForProvince() trả 'data' là Collection — đưa về mảng thường để lọc/sắp lại.
             $branches = collect($data['data'] ?? [])->map(fn ($b) => (array) $b)->values()->all();
@@ -50,6 +50,37 @@ class HomeDefaultBranch
         }
 
         return $fallback ?? ['province' => null, 'branches' => ['data' => []]];
+    }
+
+    /**
+     * Province model theo thứ tự xét: tỉnh trong PREFERRED_SLUGS trước, còn lại giữ thứ tự gốc.
+     *
+     * @return array<int, Province>
+     */
+    private static function orderedProvinces(array $provinces): array
+    {
+        $models = Province::whereIn('id', array_column($provinces, 'id'))->get()->keyBy('id');
+        $list   = [];
+        foreach ($provinces as $row) {
+            if ($m = $models->get($row['id'])) {
+                $list[] = $m;
+            }
+        }
+
+        // So khớp kiểu "chứa" (slug có thể là can-tho hoặc thanh-pho-can-tho), giống search.blade.php.
+        $rank = function (Province $p): int {
+            foreach (self::PREFERRED_SLUGS as $i => $slug) {
+                if (str_contains((string) $p->slug, $slug)) {
+                    return $i;
+                }
+            }
+
+            return count(self::PREFERRED_SLUGS);
+        };
+        $keys = array_keys($list);
+        usort($keys, fn ($a, $b) => [$rank($list[$a]), $a] <=> [$rank($list[$b]), $b]);
+
+        return array_map(fn ($k) => $list[$k], $keys);
     }
 
     private static function hasHourlyRooms(int $branchId): bool
