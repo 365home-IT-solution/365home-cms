@@ -15,7 +15,7 @@
                     <span class="hs-destination-img">
                         @if ($homeDestination['image'])
                             <img src="{{ $homeDestination['image'] }}"
-                                 @if ($homeDestination['srcset']) srcset="{{ $homeDestination['srcset'] }}" sizes="(max-width: 1023px) 40vw, 200px" @endif
+                                 @if ($homeDestination['srcset']) srcset="{{ $homeDestination['srcset'] }}" sizes="(max-width: 1023px) min(calc(40vw - 12px), 200px), 200px" @endif
                                  alt="Homestay, khách sạn tại {{ $homeDestination['name'] }}" width="200" height="200" {{-- 2 thẻ đầu nằm trong màn hình đầu tiên, thẻ 1 là LCP của trang chủ mobile (PageSpeed 12/2026): không lazy, thẻ 1 ưu tiên cao (khớp preload ở pages/index). --}} @if ($loop->first) fetchpriority="high" @elseif ($loop->index > 1) loading="lazy" @endif>
                         @endif
                     </span>

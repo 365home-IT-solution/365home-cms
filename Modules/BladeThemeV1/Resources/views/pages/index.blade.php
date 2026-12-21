@@ -10,7 +10,7 @@
         @php($lcpDestination = \Modules\BladeThemeV1\Support\HomeDestinations::all()[0] ?? null)
         @if ($lcpDestination && $lcpDestination['image'])
             <link rel="preload" as="image" fetchpriority="high" href="{{ $lcpDestination['image'] }}"
-                  @if ($lcpDestination['srcset']) imagesrcset="{{ $lcpDestination['srcset'] }}" imagesizes="(max-width: 1023px) 40vw, 200px" @endif>
+                  @if ($lcpDestination['srcset']) imagesrcset="{{ $lcpDestination['srcset'] }}" imagesizes="(max-width: 1023px) min(calc(40vw - 12px), 200px), 200px" @endif>
         @endif
     @endpush
 @endif

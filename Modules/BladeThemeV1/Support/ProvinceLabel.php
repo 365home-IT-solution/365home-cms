@@ -42,7 +42,11 @@ final class ProvinceLabel
 
         return [
             'src'    => asset('images/destinations/' . $key . '-400.webp'),
-            'srcset' => asset('images/destinations/' . $key . '-240.webp') . ' 240w, ' . asset('images/destinations/' . $key . '-400.webp') . ' 400w',
+            // 300w: card mobile rộng calc(40vw - 12px) ≈ 153px × DPR 1.75 ≈ 267px — trước chỉ có 240/400 nên
+            // trình duyệt phải tải bản 400 (PageSpeed "Improve image delivery").
+            'srcset' => asset('images/destinations/' . $key . '-240.webp') . ' 240w, '
+                . asset('images/destinations/' . $key . '-300.webp') . ' 300w, '
+                . asset('images/destinations/' . $key . '-400.webp') . ' 400w',
         ];
     }
 }
