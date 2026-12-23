@@ -422,4 +422,5 @@
             <span x-text="loading ? 'Đang tạo tài khoản...' : 'Tạo tài khoản'"></span>
         </button>
     </div>
+    @include('bladethemev1::components.auth.trust-note')
 </div>

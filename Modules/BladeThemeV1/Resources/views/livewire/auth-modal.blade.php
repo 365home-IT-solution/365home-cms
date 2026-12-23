@@ -282,6 +282,7 @@
                         </button>
                     </div>
 
+                    @include('bladethemev1::components.auth.trust-note')
                 </div>
                 </div>
             </div>
