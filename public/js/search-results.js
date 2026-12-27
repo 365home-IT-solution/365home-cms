@@ -167,38 +167,10 @@
         return '<div class="branches-track">' + cards + '</div>';
     }
 
-    // Bấm 1 card chi nhánh (panel trái/bottom-sheet) — KHÔNG điều hướng ngay nữa. Thay vào đó pan
-    // bản đồ bên phải tới đúng khu vực chi nhánh đó và mở popup (ảnh + nút "Xem chi tiết →" mới
-    // thật sự điều hướng sang /chi-nhanh/{slug}, xem window.__panToBranch ở search.blade.php). Ở
-    // mobile, sheet đang ở trạng thái "full" (94%) thì che gần hết bản đồ — thu về "peek" trước
-    // để người dùng thấy được popup vừa mở.
-    function slugFromBranchCard(cardEl) {
-        try {
-            // Href có thể là /chi-nhanh/{slug} (phẳng) hoặc /{type}/{location}/{slug} (canonical
-            // có loại hình + khu vực) — lấy segment CUỐI cùng thay vì giả định 1 prefix cố định.
-            var parts = new URL(cardEl.href, window.location.origin).pathname.replace(/\/$/, '').split('/').filter(Boolean);
-            return decodeURIComponent(parts[parts.length - 1] || '');
-        } catch (err) {
-            return '';
-        }
-    }
-
-    document.addEventListener('click', function (e) {
-        if (!isBranchesView()) return;
-        var card = e.target.closest('#search-results-body a.home-card');
-        if (!card) return;
-        e.preventDefault();
-
-        var slug = slugFromBranchCard(card);
-        if (!slug) return;
-
-        if (window.innerWidth < 768 && typeof window.__setSheetState === 'function') {
-            window.__setSheetState('peek');
-        }
-        if (typeof window.__panToBranch === 'function') {
-            window.__panToBranch(slug);
-        }
-    });
+    // Bấm 1 card chi nhánh (panel trái/bottom-sheet) → đi thẳng sang trang chi tiết chi nhánh theo
+    // href của card (/{type}/{location}/{slug}, vd /homestay/can-tho/254-xuan-thuy-an-binh-can-tho).
+    // Trước đây chặn click để pan bản đồ + mở popup "Xem chi tiết →" (khách phải bấm thêm 1 lần) —
+    // đã bỏ theo yêu cầu; popup khi bấm pin trên bản đồ vẫn giữ nguyên (search-map.js).
 
     function chipHtml(label, tone) {
         var colors = tone === 'muted'
