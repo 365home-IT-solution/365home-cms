@@ -29,32 +29,61 @@
                 $branchesPrefetchUrl = '/api/v1/search/branches?' . http_build_query(array_filter(['province' => $location, 'type' => $prefetchType]));
             }
         }
+        // Dữ liệu chi nhánh nhúng sẵn vào HTML (đúng dữ liệu API trên trả về — cùng hàm
+        // SearchController::branchesDataForProvince()), cache 5 phút: JS không phải gọi API nữa và
+        // ảnh 2 thẻ đầu (LCP) được <link rel="preload"> ngay từ HTML — script inline phải chờ CSS
+        // phía trước tải xong mới chạy, nên fetch() trong script vẫn bị muộn ~400ms (PageSpeed
+        // "Network dependency tree": API treo sau search-page.min.css). Lỗi thì lùi về fetch như cũ.
+        $initialBranches = null;
+        if ($branchesPrefetchUrl && $province) {
+            try {
+                $initialBranches = \Illuminate\Support\Facades\Cache::remember(
+                    'search-branches-initial:v1:' . $province->id . ':' . $prefetchType,
+                    now()->addMinutes(5),
+                    fn () => json_decode(json_encode(\App\Http\Controllers\Api\SearchController::branchesDataForProvince($province, $prefetchType !== '' ? $prefetchType : null)), true)
+                );
+            } catch (\Throwable $e) {
+                report($e);
+                $initialBranches = null;
+            }
+        }
+        // Bề rộng hiển thị thẻ chi nhánh (lưới 2 cột .branches-track) — dùng chung cho preload ở đây
+        // và <img sizes> do JS dựng (window.__BRANCH_CARD_SIZES), lệch nhau thì preload bị bỏ phí.
+        $branchCardSizes = '(min-width: 768px) 330px, calc(50vw - 20px)';
+        $branchCardSrcset = function (array $t): string {
+            $set = array_filter([
+                !empty($t['thumb'])  ? $t['thumb'] . ' 240w'  : null,
+                !empty($t['small'])  ? $t['small'] . ' 360w'  : null,
+                !empty($t['card'])   ? $t['card'] . ' 480w'   : null,
+                !empty($t['medium']) ? $t['medium'] . ' 768w' : null,
+            ]);
+            return count($set) > 1 ? implode(', ', $set) : '';
+        };
     @endphp
 
-    @if ($branchesPrefetchUrl)
-        {{-- PageSpeed "LCP request discovery": thẻ chi nhánh (ảnh LCP) do JS dựng sau khi gọi API, mà
-             search-results.js nằm cuối trang sau leaflet/protomaps (~80KB) nên API và ảnh bị gọi muộn.
-             Gửi request API ngay khi parse tới đây, có dữ liệu là tải trước ảnh 2 thẻ đầu (cùng
-             srcset/sizes với thẻ thật — window.branchCardHtml ở home-sections.js) để khi JS dựng thẻ
-             ảnh đã nằm sẵn trong cache. search-results.js tự dùng lại window.__branchesPrefetch. --}}
+    @if ($branchesPrefetchUrl && $initialBranches)
+        {{-- Preload ảnh LCP: trình duyệt thấy ngay khi đọc HTML (preload scanner), không chờ CSS/JS/API.
+             href/imagesrcset/imagesizes PHẢI khớp <img> do window.branchCardHtml() dựng thì mới dùng lại. --}}
+        @foreach (array_slice($initialBranches['data'] ?? [], 0, 2) as $b)
+            @if (!empty($b['thumbnail']['card']))
+                <link rel="preload" as="image" fetchpriority="high" href="{{ $b['thumbnail']['card'] }}" @if ($branchCardSrcset($b['thumbnail'])) imagesrcset="{{ $branchCardSrcset($b['thumbnail']) }}" imagesizes="{{ $branchCardSizes }}" @endif>
+            @endif
+        @endforeach
+        <script>
+            window.__BRANCH_CARD_SIZES = @json($branchCardSizes);
+            window.__branchesPrefetch = { url: @json($branchesPrefetchUrl), promise: Promise.resolve(@json($initialBranches)) };
+        </script>
+    @elseif ($branchesPrefetchUrl)
+        {{-- Không lấy được dữ liệu nhúng sẵn → gửi request API sớm (search-results.js dùng lại qua
+             window.__branchesPrefetch). <link rel="preload" as="fetch"> để trình duyệt gọi API ngay
+             khi đọc HTML thay vì đợi script inline (bị CSS phía trước chặn). --}}
+        <link rel="preload" as="fetch" crossorigin="anonymous" href="{{ $branchesPrefetchUrl }}">
         <script>
             (function () {
                 var url = @json($branchesPrefetchUrl);
-                window.__BRANCH_CARD_SIZES = '(min-width: 768px) 330px, calc(50vw - 20px)';
+                window.__BRANCH_CARD_SIZES = @json($branchCardSizes);
                 var promise = fetch(url, { headers: { Accept: 'application/json' } })
                     .then(function (r) { return r.ok ? r.json() : null; })
-                    .then(function (j) {
-                        ((j && j.data) || []).slice(0, 2).forEach(function (b) {
-                            var t = b.thumbnail || {};
-                            if (!t.card) return;
-                            var set = [t.thumb && t.thumb + ' 240w', t.small && t.small + ' 360w', t.card + ' 480w', t.medium && t.medium + ' 768w'].filter(Boolean);
-                            var im = new Image();
-                            im.fetchPriority = 'high';
-                            if (set.length > 1) { im.sizes = window.__BRANCH_CARD_SIZES; im.srcset = set.join(', '); }
-                            im.src = t.card;
-                        });
-                        return j;
-                    })
                     .catch(function () { return null; });
                 window.__branchesPrefetch = { url: url, promise: promise };
             })();
