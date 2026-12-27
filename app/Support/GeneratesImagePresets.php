@@ -18,8 +18,10 @@ use Spatie\Image\Image;
 class GeneratesImagePresets
 {
     // "medium" lấp khoảng trống 480→1080: mobile ~412px × DPR 1.75 cần ~720px, thiếu bậc này thì
-    // trình duyệt phải tải bản 1080 (Lighthouse "Improve image delivery").
-    public const PRESETS = ['thumb' => 240, 'card' => 480, 'medium' => 768, 'wide' => 1080];
+    // trình duyệt phải tải bản 1080 (Lighthouse "Improve image delivery"). "small" lấp khoảng
+    // 240→480 cho thẻ chi nhánh ~330px (desktop) / ~190px × DPR 1.75 (mobile) ở trang /{type}/{tỉnh}
+    // — chỉ có 240/480 thì trình duyệt buộc tải 480, Lighthouse báo thừa ~50% dung lượng.
+    public const PRESETS = ['thumb' => 240, 'small' => 360, 'card' => 480, 'medium' => 768, 'wide' => 1080];
 
     public static function apply(string $absolutePath): void
     {

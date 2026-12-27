@@ -243,13 +243,14 @@ if (typeof window.branchCardHtml === 'undefined') {
     // thì dùng URL canonical /{type}/{location}/{slug} (tốt cho SEO local hơn), không thì rơi về
     // URL phẳng /chi-nhanh/{slug} (server tự 301 sang canonical nếu xác định được — xem
     // BladeThemeV1Controller::renderBookingBoard()).
-    // srcset từ các preset ảnh có sẵn (GeneratesImagePresets: thumb 240 / card 480 / medium 768)
+    // srcset từ các preset ảnh có sẵn (GeneratesImagePresets: thumb 240 / small 360 / card 480 / medium 768)
     // — trình duyệt tự chọn file vừa khung thay vì luôn tải "card" 480px cho thẻ chỉ ~170-330px
     // (PageSpeed "Improve image delivery"). Thiếu preset nào thì bỏ qua preset đó.
     window.__branchCardSrcset = function (t) {
         if (!t || !t.card) return '';
         const parts = [];
         if (t.thumb) parts.push(t.thumb + ' 240w');
+        if (t.small) parts.push(t.small + ' 360w');
         parts.push(t.card + ' 480w');
         if (t.medium) parts.push(t.medium + ' 768w');
         return parts.length > 1 ? parts.join(', ') : '';

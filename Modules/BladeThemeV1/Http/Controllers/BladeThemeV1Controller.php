@@ -1222,46 +1222,65 @@ class BladeThemeV1Controller extends Controller
         // tới 1 trong các phòng thật — khiến toàn bộ phòng trở thành "không thể phát hiện" dù có
         // trong sitemap.xml. Khối <noscript> này KHÔNG hiển thị gì khi JS bật (không ảnh hưởng giao
         // diện/UX hiện tại), chỉ để lộ link thật cho crawler không chạy JS.
-        $noscriptQuery = Product::where(['is_activated' => true, 'is_in_stock' => true, 'type' => 'simple'])
-            ->activeBranch()
-            ->with(['categories:id,slug,parent_id', 'roomType:id,slug'])
-            ->select(['id', 'name', 'slug', 'price', 'room_type_id'])
-            // products.price của phòng luôn = 0 (giá thật nằm ở room_time_slots) → noscript từng in "0đ" cho
-            // mọi phòng. Lấy giá thấp nhất của khung giờ thường, cùng nguồn với AggregateOffer ở trang phòng.
-            ->withMin(['roomTimeSlots as slot_low_price' => fn ($q) => $q->whereNull('date')->where('price', '>', 0)], 'price');
+        // Khối noscript ở trên (24 phòng + resolveLocationForProduct() từng phòng) chạy ở MỌI lượt tải
+        // trang, chiếm phần lớn thời gian server phản hồi (PageSpeed "Server responded slowly": trang
+        // tĩnh ~100ms, /homestay/can-tho ~200ms, /khach-san|/s/can-tho ~400-500ms phía server). Chỉ
+        // crawler không chạy JS mới thấy nội dung này nên cache 10 phút theo loại hình + tỉnh + trang
+        // là đủ tươi; trang > 100 (hiếm, có thể do bot dò) thì không cache để tránh phình cache.
+        $noscriptPage = \Illuminate\Pagination\Paginator::resolveCurrentPage();
+        $buildNoscript = function () use ($type, $province) {
+            $noscriptQuery = Product::where(['is_activated' => true, 'is_in_stock' => true, 'type' => 'simple'])
+                ->activeBranch()
+                ->with(['categories:id,slug,parent_id', 'roomType:id,slug'])
+                ->select(['id', 'name', 'slug', 'price', 'room_type_id'])
+                // products.price của phòng luôn = 0 (giá thật nằm ở room_time_slots) → noscript từng in "0đ" cho
+                // mọi phòng. Lấy giá thấp nhất của khung giờ thường, cùng nguồn với AggregateOffer ở trang phòng.
+                ->withMin(['roomTimeSlots as slot_low_price' => fn ($q) => $q->whereNull('date')->where('price', '>', 0)], 'price');
 
-        if ($type) {
-            $typeDbSlug = BranchBookConfig::typeDbSlugFromUrl($type);
-            if ($typeDbSlug) {
-                $noscriptQuery->whereHas('roomType', fn ($q) => $q->where('slug', $typeDbSlug));
-            }
-        }
-
-        if ($province) {
-            $branchCatIds = ProvinceBranch::where('province_id', $province->id)->pluck('categorie_id');
-            $childCatIds  = Category::whereIn('parent_id', $branchCatIds)->pluck('id');
-            $allCatIds    = $branchCatIds->merge($childCatIds);
-            $noscriptQuery->whereHas('categories', fn ($q) => $q->whereIn('categories.id', $allCatIds));
-        }
-
-        $noscriptRooms = $noscriptQuery->paginate(24)->withQueryString();
-
-        // Phòng chưa gắn chi nhánh nào (resolveLocationForProduct trả về null) thì /room/{slug}
-        // cũng 404 (renderProductDetail yêu cầu category active) — loại hẳn khỏi danh sách thay vì
-        // lộ link chết cho crawler.
-        $noscriptRoomLinks = collect($noscriptRooms->items())->map(function ($room) {
-            $loc = BranchBookConfig::resolveLocationForProduct($room);
-
-            if (!$loc) {
-                return null;
+            if ($type) {
+                $typeDbSlug = BranchBookConfig::typeDbSlugFromUrl($type);
+                if ($typeDbSlug) {
+                    $noscriptQuery->whereHas('roomType', fn ($q) => $q->where('slug', $typeDbSlug));
+                }
             }
 
-            return [
-                'name'  => $room->name,
-                'price' => (float) ($room->slot_low_price ?: $room->price),
-                'url'   => url('/' . $loc['type_url_slug'] . '/' . $loc['province_slug'] . '/' . $loc['branch_slug'] . '/' . $room->slug . '/'),
-            ];
-        })->filter()->values();
+            if ($province) {
+                $branchCatIds = ProvinceBranch::where('province_id', $province->id)->pluck('categorie_id');
+                $childCatIds  = Category::whereIn('parent_id', $branchCatIds)->pluck('id');
+                $allCatIds    = $branchCatIds->merge($childCatIds);
+                $noscriptQuery->whereHas('categories', fn ($q) => $q->whereIn('categories.id', $allCatIds));
+            }
+
+            $noscriptRooms = $noscriptQuery->paginate(24);
+
+            // Phòng chưa gắn chi nhánh nào (resolveLocationForProduct trả về null) thì /room/{slug}
+            // cũng 404 (renderProductDetail yêu cầu category active) — loại hẳn khỏi danh sách thay vì
+            // lộ link chết cho crawler.
+            $noscriptRoomLinks = collect($noscriptRooms->items())->map(function ($room) {
+                $loc = BranchBookConfig::resolveLocationForProduct($room);
+
+                if (!$loc) {
+                    return null;
+                }
+
+                return [
+                    'name'  => $room->name,
+                    'price' => (float) ($room->slot_low_price ?: $room->price),
+                    'url'   => url('/' . $loc['type_url_slug'] . '/' . $loc['province_slug'] . '/' . $loc['branch_slug'] . '/' . $room->slug . '/'),
+                ];
+            })->filter()->values();
+
+            return ['links' => $noscriptRoomLinks->all(), 'total' => $noscriptRooms->total()];
+        };
+        $noscriptData = $noscriptPage <= 100
+            ? Cache::remember('search-noscript:v1:' . md5(implode('|', [(string) $type, (string) ($province?->id ?? ''), $noscriptPage])), now()->addMinutes(10), $buildNoscript)
+            : $buildNoscript();
+        $noscriptRoomLinks = collect($noscriptData['links']);
+        // Paginator dựng lại từ dữ liệu cache — view chỉ dùng total()/lastPage()/url() để in link phân trang.
+        $noscriptRooms = (new \Illuminate\Pagination\LengthAwarePaginator(
+            $noscriptData['links'], $noscriptData['total'], 24, $noscriptPage,
+            ['path' => \Illuminate\Pagination\Paginator::resolveCurrentPath(), 'pageName' => 'page']
+        ))->withQueryString();
 
         // Trang loại hình + khu vực chưa có phòng nào (vd /nha-nghi/can-tho khi chưa có nhà nghỉ) là trang trống —
         // noindex để Google không coi là nội dung mỏng/trùng; có phòng trở lại thì tự index.
@@ -1281,6 +1300,15 @@ class BladeThemeV1Controller extends Controller
         }
 
         $seoData = $this->paginatedSeo($seoData, $request);
+
+        // /s/can-tho (tìm phòng chung, mọi loại hình) bị Google index và nhận traffic từ từ khoá lạc
+        // đề ("nội thất văn phòng cần thơ") — gom tín hiệu về trang danh sách homestay Cần Thơ. Chỉ
+        // trang 1: trang 2+ đã noindex + canonical tự thân ở paginatedSeo(). robots.txt mở riêng đúng
+        // URL này (SitemapController::robots()) để Googlebot vào được mà đọc thẻ canonical.
+        if ($request->route()?->getName() === 'product.search' && $location === 'can-tho'
+            && max((int) $request->query('page', 1), (int) $request->query('trang', 1)) <= 1) {
+            $seoData['canonical_url'] = url('/homestay/can-tho');
+        }
 
         return view('bladethemev1::pages.product.search', [
             'h1Override'       => $h1Override,

@@ -47,7 +47,7 @@
                         ((j && j.data) || []).slice(0, 2).forEach(function (b) {
                             var t = b.thumbnail || {};
                             if (!t.card) return;
-                            var set = [t.thumb && t.thumb + ' 240w', t.card + ' 480w', t.medium && t.medium + ' 768w'].filter(Boolean);
+                            var set = [t.thumb && t.thumb + ' 240w', t.small && t.small + ' 360w', t.card + ' 480w', t.medium && t.medium + ' 768w'].filter(Boolean);
                             var im = new Image();
                             im.fetchPriority = 'high';
                             if (set.length > 1) { im.sizes = window.__BRANCH_CARD_SIZES; im.srcset = set.join(', '); }
