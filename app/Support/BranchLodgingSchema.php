@@ -31,10 +31,19 @@ class BranchLodgingSchema
     public const CAN_THO_ENTITY_ID = 'https://365home.vn/#lodging-can-tho';
     private const DEFAULT_CHECKOUT = '12:00';
 
+    // streetAddress chuẩn NAP (số nhà + đường + khu dân cư) cho chi nhánh 365 Home, theo slug — tên
+    // chi nhánh trong admin ("252 Xuân Thủy, An Bình, Cần Thơ") đang dùng làm tiêu đề trang nên không
+    // sửa ở đó; phường/thành phố đã có ở addressLocality/addressRegion nên không lặp lại trong đây.
+    private const STREET_ADDRESS_OVERRIDES = [
+        '252-xuan-thuy-an-binh-can-tho' => '252 Đường Xuân Thủy, KDC Hồng Phát',
+        '254-xuan-thuy-an-binh-can-tho' => '254 Đường Xuân Thủy, KDC Hồng Phát',
+        '89-xuan-thuy-an-binh-can-tho'  => '89 Đường Xuân Thủy, KDC Hồng Phát',
+    ];
+
     // Các node của mọi chi nhánh đang hoạt động đã có toạ độ — cho trang chủ.
     public static function forHomepage(): array
     {
-        return Cache::remember('branch-lodging-schema:v6:home', now()->addMinutes(self::CACHE_TTL_MINUTES), function () {
+        return Cache::remember('branch-lodging-schema:v7:home', now()->addMinutes(self::CACHE_TTL_MINUTES), function () {
             return ProvinceBranch::where('status', true)
                 ->with('category.partner')
                 ->get()
@@ -54,7 +63,7 @@ class BranchLodgingSchema
     public static function forBranch(Category $branch, ?string $url = null): ?array
     {
         return Cache::remember(
-            'branch-lodging-schema:v6:branch:'.$branch->id,
+            'branch-lodging-schema:v7:branch:'.$branch->id,
             now()->addMinutes(self::CACHE_TTL_MINUTES),
             fn () => self::build($branch, $url)
         );
@@ -75,9 +84,10 @@ class BranchLodgingSchema
         $roomPlace = self::roomPlace($branch);
         // Tên chi nhánh thường chính là địa chỉ ("254 Xuân Thủy...") — tên thương hiệu ("Enjoy Villa")
         // thì lấy địa chỉ nhập ở các phòng của chi nhánh (form chi nhánh không có ô địa chỉ).
-        $streetAddress = preg_match('/^\s*\d|(hẻm|hẽm|đường|đ\.|kiệt|ngõ)/iu', $branchName)
-            ? $branchName
-            : $roomPlace['address'];
+        $streetAddress = self::STREET_ADDRESS_OVERRIDES[$branch->slug]
+            ?? (preg_match('/^\s*\d|(hẻm|hẽm|đường|đ\.|kiệt|ngõ)/iu', $branchName)
+                ? $branchName
+                : $roomPlace['address']);
         $latitude = $branch->latitude ?? $roomPlace['latitude'];
         $longitude = $branch->longitude ?? $roomPlace['longitude'];
 

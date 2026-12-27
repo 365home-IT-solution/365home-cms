@@ -322,11 +322,12 @@
                 'checkoutTime' => '12:00',
                 'address'    => [
                     '@type'           => 'PostalAddress',
-                    // Tách đúng cấp hành chính (phường nằm trong streetAddress, quận = locality,
-                    // tỉnh/thành = region) thay vì gộp cả 3 vào addressLocality — nội dung NAP không đổi.
-                    'streetAddress'   => '254 Đường Xuân Thủy, An Bình',
-                    'addressLocality' => 'Ninh Kiều',
-                    'addressRegion'   => 'Cần Thơ',
+                    // Địa chỉ theo đơn vị hành chính mới (từ 01/07/2025 bỏ cấp quận: phường An Bình
+                    // trực thuộc TP Cần Thơ, không còn "Ninh Kiều") — cùng định dạng với node từng chi
+                    // nhánh (App\Support\BranchLodgingSchema): số nhà + đường + KDC / phường / thành phố.
+                    'streetAddress'   => '254 Đường Xuân Thủy, KDC Hồng Phát',
+                    'addressLocality' => 'Phường An Bình',
+                    'addressRegion'   => 'Thành phố Cần Thơ',
                     'postalCode'      => '90000',
                     'addressCountry'  => 'VN',
                 ],
