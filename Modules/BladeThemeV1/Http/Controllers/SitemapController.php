@@ -110,6 +110,10 @@ class SitemapController extends Controller
             'Disallow: /thanh-toan',
             'Disallow: /thong-tin-dat-phong',
             'Disallow: /s/',
+            // Mở riêng /s/can-tho (đã bị index từ trước) để Googlebot đọc được canonical trỏ về
+            // /homestay/can-tho (BladeThemeV1Controller::searchProduct()). "$" = chỉ đúng URL này, không
+            // kèm query; Google ưu tiên luật dài hơn nên Allow này thắng "Disallow: /s/".
+            'Allow: /s/can-tho$',
             'Disallow: /kiem-tra-ten-mien',
             'Disallow: /trang-test',
             'Disallow: /cancel',
