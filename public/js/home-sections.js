@@ -243,9 +243,29 @@ if (typeof window.branchCardHtml === 'undefined') {
     // thì dùng URL canonical /{type}/{location}/{slug} (tốt cho SEO local hơn), không thì rơi về
     // URL phẳng /chi-nhanh/{slug} (server tự 301 sang canonical nếu xác định được — xem
     // BladeThemeV1Controller::renderBookingBoard()).
-    window.branchCardHtml = function (branch, locationOverride) {
+    // srcset từ các preset ảnh có sẵn (GeneratesImagePresets: thumb 240 / card 480 / medium 768)
+    // — trình duyệt tự chọn file vừa khung thay vì luôn tải "card" 480px cho thẻ chỉ ~170-330px
+    // (PageSpeed "Improve image delivery"). Thiếu preset nào thì bỏ qua preset đó.
+    window.__branchCardSrcset = function (t) {
+        if (!t || !t.card) return '';
+        const parts = [];
+        if (t.thumb) parts.push(t.thumb + ' 240w');
+        parts.push(t.card + ' 480w');
+        if (t.medium) parts.push(t.medium + ' 768w');
+        return parts.length > 1 ? parts.join(', ') : '';
+    };
+
+    // opts.sizes — bề rộng hiển thị của thẻ (mặc định: carousel trang chủ); opts.eager — thẻ nằm
+    // trong màn hình đầu (ứng viên LCP): tải ngay, ưu tiên cao thay vì loading="lazy".
+    window.branchCardHtml = function (branch, locationOverride, opts) {
+        opts = opts || {};
         // Same "card" preset preference as roomCardHtml — see docs/image-thumbnails-fe-guide.md.
         const img = branch.thumbnail?.card || branch.thumbnail?.wide || branch.image_url || '';
+        const srcset = window.__branchCardSrcset(branch.thumbnail);
+        const sizes = opts.sizes || '(min-width: 768px) 240px, calc(46vw - 20px)';
+        const imgAttrs = (srcset ? ' srcset="' + srcset + '" sizes="' + sizes + '"' : '')
+            + (opts.eager ? ' loading="eager" fetchpriority="high"' : ' loading="lazy"')
+            + ' decoding="async"';
         const location = locationOverride || branch.location || '';
         const href = (location && branch.type_url_slug)
             ? '/' + branch.type_url_slug + '/' + location + '/' + branch.slug
@@ -253,7 +273,7 @@ if (typeof window.branchCardHtml === 'undefined') {
 
         return '<a href="' + href + '" class="home-card" style="scroll-snap-align:start; display:flex; flex-direction:column; gap:8px; text-decoration:none;">'
             + '<div style="position:relative; padding-top:72%; overflow:hidden; background:#f3f4f6; border-radius:14px; flex-shrink:0;">'
-            + (img ? '<img src="' + img + '" alt="' + window.__homeAltAttr(branch.name) + '" loading="lazy" style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover;">' : '')
+            + (img ? '<img src="' + img + '"' + imgAttrs + ' alt="' + window.__homeAltAttr(branch.name) + '" style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover;">' : '')
             + '</div>'
             + '<p style="font-size:13px; font-weight:600; color:#111827; margin:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;">' + (branch.name || '') + '</p>'
             + '</a>';

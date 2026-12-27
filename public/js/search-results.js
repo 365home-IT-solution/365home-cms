@@ -154,8 +154,12 @@
         }
 
         var location = parseLocationFromPath();
-        var cards = branches.map(function (branch) {
-            return window.branchCardHtml(branch, location);
+        // 2 thẻ đầu nằm ngay màn hình đầu (ứng viên LCP) → tải ngay, ưu tiên cao; sizes khớp lưới
+        // .branches-track (2 cột, mobile ~50vw — desktop panel trái 46% ~330px/thẻ). PHẢI giữ
+        // khớp window.__BRANCH_CARD_SIZES dùng để tải trước ảnh ở pages/product/search.blade.php.
+        var sizes = window.__BRANCH_CARD_SIZES || '(min-width: 768px) 330px, calc(50vw - 20px)';
+        var cards = branches.map(function (branch, i) {
+            return window.branchCardHtml(branch, location, { sizes: sizes, eager: i < 2 });
         }).join('');
 
         // .branches-track = nền chung kiểu segmented control (CSS ở search.blade.php quyết định
@@ -399,6 +403,12 @@
     async function loadSearchResults() {
         var mount = document.getElementById('search-results-mount');
         if (!mount) return;
+        // Lần tải trang đầu, Livewire 3 vẫn bắn 'livewire:navigated' ngay sau DOMContentLoaded →
+        // hàm này chạy 2 lần cho cùng 1 URL (gọi API 2 lần, dựng lại toàn bộ thẻ + ảnh lần 2, làm
+        // chậm LCP). Đánh dấu ngay trên #search-results-mount: cùng phần tử + cùng URL thì bỏ qua;
+        // điều hướng SPA thay phần tử mount mới, còn đổi query string thì URL khác → vẫn tải lại.
+        if (mount.__loadedHref === window.location.href) return;
+        mount.__loadedHref = window.location.href;
 
         var headerEl = mount.querySelector('.search-count-header');
         var bodyEl = mount.querySelector('#search-results-body');
@@ -416,8 +426,18 @@
             var branches = [];
             var branchMeta = {};
             try {
-                var bRes = await fetch(buildBranchesApiUrl(), { headers: headers });
-                var bJson = await bRes.json();
+                // Dùng lại request đã gửi sớm ngay khi parse HTML (window.__branchesPrefetch ở
+                // search.blade.php) nếu đúng URL — không phải chờ leaflet/map JS tải xong mới gọi API.
+                var apiUrl = buildBranchesApiUrl();
+                var pre = window.__branchesPrefetch;
+                window.__branchesPrefetch = null;
+                var bJson = (pre && pre.url === apiUrl)
+                    ? await pre.promise.catch(function () { return null; })
+                    : null;
+                if (!bJson) {
+                    var bRes = await fetch(apiUrl, { headers: headers });
+                    bJson = await bRes.json();
+                }
                 branches = bJson.data || [];
                 branchMeta = bJson.meta || {};
             } catch (e) {

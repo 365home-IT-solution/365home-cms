@@ -19,7 +19,47 @@
         // ở trang chủ (components/home/destinations). Không tải Leaflet/search-map; search-results.js tự bỏ qua
         // phần bản đồ khi không có #search-map / initSearchMap. Bỏ ?view=list là về lại giao diện có bản đồ.
         $isListView = request()->query('view') === 'list' && ! $isBranchesView;
+        // URL API danh sách chi nhánh — PHẢI trùng từng ký tự với buildBranchesApiUrl() trong
+        // search-results.js (province = location trên path, type = ?type= hoặc suy từ /{type}/)
+        // để JS dùng lại được request gửi sớm bên dưới. Trang đích SEO ($landing) bỏ qua.
+        $branchesPrefetchUrl = null;
+        if ($isBranchesView && empty($landing) && $location !== '' && preg_match('/^[a-z0-9_-]+$/', $location)) {
+            $prefetchType = (string) (request()->query('type') ?: \Modules\BladeThemeV1\Support\BranchBookConfig::typeDbSlugFromUrl((string) request()->segment(1)));
+            if ($prefetchType === '' || preg_match('/^[a-z0-9_-]+$/', $prefetchType)) {
+                $branchesPrefetchUrl = '/api/v1/search/branches?' . http_build_query(array_filter(['province' => $location, 'type' => $prefetchType]));
+            }
+        }
     @endphp
+
+    @if ($branchesPrefetchUrl)
+        {{-- PageSpeed "LCP request discovery": thẻ chi nhánh (ảnh LCP) do JS dựng sau khi gọi API, mà
+             search-results.js nằm cuối trang sau leaflet/protomaps (~80KB) nên API và ảnh bị gọi muộn.
+             Gửi request API ngay khi parse tới đây, có dữ liệu là tải trước ảnh 2 thẻ đầu (cùng
+             srcset/sizes với thẻ thật — window.branchCardHtml ở home-sections.js) để khi JS dựng thẻ
+             ảnh đã nằm sẵn trong cache. search-results.js tự dùng lại window.__branchesPrefetch. --}}
+        <script>
+            (function () {
+                var url = @json($branchesPrefetchUrl);
+                window.__BRANCH_CARD_SIZES = '(min-width: 768px) 330px, calc(50vw - 20px)';
+                var promise = fetch(url, { headers: { Accept: 'application/json' } })
+                    .then(function (r) { return r.ok ? r.json() : null; })
+                    .then(function (j) {
+                        ((j && j.data) || []).slice(0, 2).forEach(function (b) {
+                            var t = b.thumbnail || {};
+                            if (!t.card) return;
+                            var set = [t.thumb && t.thumb + ' 240w', t.card + ' 480w', t.medium && t.medium + ' 768w'].filter(Boolean);
+                            var im = new Image();
+                            im.fetchPriority = 'high';
+                            if (set.length > 1) { im.sizes = window.__BRANCH_CARD_SIZES; im.srcset = set.join(', '); }
+                            im.src = t.card;
+                        });
+                        return j;
+                    })
+                    .catch(function () { return null; });
+                window.__branchesPrefetch = { url: url, promise: promise };
+            })();
+        </script>
+    @endif
 
     <script>
         // Trang tìm kiếm có bản đồ sticky neo theo chiều cao header — nếu header tự thu gọn khi
