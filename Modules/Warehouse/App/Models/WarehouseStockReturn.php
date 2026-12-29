@@ -26,6 +26,8 @@ class WarehouseStockReturn extends Model
         'code',
         'employee_id',
         'product_id',
+        'order_id',
+        'source',
         'returned_by',
         'returned_at',
         'note',

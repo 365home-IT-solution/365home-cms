@@ -102,7 +102,10 @@ class WarehouseItemOptions
             ->with(['category:id,name', 'unit:id,name'])
             ->where('status', true)
             ->when($partnerId, fn (Builder $query, string $pid) => $query->where('partner_id', $pid))
-            ->when($branchId, fn (Builder $query, $bid) => $query->where('branch_id', $bid))
+            // Gồm cả vật tư của chi nhánh khác được dùng chung cho chi nhánh này (warehouse_item_branches).
+            ->when($branchId, fn (Builder $query, $bid) => $query->where(fn (Builder $q) => $q
+                ->where('branch_id', $bid)
+                ->orWhereHas('sharedBranches', fn (Builder $b) => $b->withoutGlobalScopes()->where('categories.id', $bid))))
             ->orderBy('name');
     }
 

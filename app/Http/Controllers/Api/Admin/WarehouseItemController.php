@@ -64,12 +64,14 @@ class WarehouseItemController extends Controller
 
             $branchIds = $user->rootProductCategoryIds();
             if (! empty($branchIds)) {
-                $query->whereIn('branch_id', $branchIds);
+                self::whereInBranches($query, $branchIds);
             }
         }
 
         if (! empty($data['branch_id'])) {
-            $query->where('branch_id', $data['branch_id']);
+            // Vật tư của chi nhánh đó trước, rồi tới vật tư chi nhánh khác dùng chung cho chi nhánh đó.
+            self::whereInBranches($query, [(int) $data['branch_id']]);
+            $query->orderByRaw('CASE WHEN branch_id = ? THEN 0 ELSE 1 END', [(int) $data['branch_id']]);
         }
 
         $item = $query->first();
@@ -93,7 +95,7 @@ class WarehouseItemController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        $query = WarehouseItem::query()->with(['category:id,name', 'unit:id,name']);
+        $query = WarehouseItem::query()->with(['category:id,name', 'unit:id,name', 'sharedBranches' => fn ($q) => $q->withoutGlobalScopes()->select('categories.id', 'categories.name')]);
 
         if (! $user->seesAllPartners()) {
             $query->where('partner_id', $user->partner_id);
@@ -102,10 +104,15 @@ class WarehouseItemController extends Controller
             // UserBranchPermission) — cùng nguồn xác thực đang dùng ở store()/BelongsToBranch,
             // để API không thấy RỘNG HƠN so với panel Filament (global scope BelongsToBranch chỉ
             // tự áp dụng bên trong Filament, API phải lọc thủ công). Rỗng = không giới hạn thêm.
+            // Gồm cả vật tư chi nhánh khác DÙNG CHUNG cho chi nhánh được gán (warehouse_item_branches).
             $branchIds = $user->rootProductCategoryIds();
             if (! empty($branchIds)) {
-                $query->whereIn('branch_id', $branchIds);
+                self::whereInBranches($query, $branchIds);
             }
+        }
+
+        if ($request->filled('branch_id')) {
+            self::whereInBranches($query, [$request->integer('branch_id')]);
         }
 
         if (! $request->boolean('all')) {
@@ -135,6 +142,7 @@ class WarehouseItemController extends Controller
         $items = $query->orderBy('name')->paginate($request->integer('per_page', 20));
 
         PartnerLabel::annotate($items->getCollection());
+        $items->getCollection()->each(fn (WarehouseItem $item) => self::annotateBranches($item));
 
         return response()->json($items);
     }
@@ -152,6 +160,7 @@ class WarehouseItemController extends Controller
             return $item;
         }
 
+        self::annotateBranches($item);
         $item->setAttribute('qr_code_base64', filled($item->sku) ? WarehousePrinter::qrPng($item->sku) : null);
 
         return response()->json(['data' => $item]);
@@ -370,7 +379,7 @@ class WarehouseItemController extends Controller
             ]);
         }
 
-        $item = WarehouseItem::create(array_merge($data, [
+        $item = WarehouseItem::create(array_merge(collect($data)->except('shared_branch_ids')->all(), [
             'partner_id'      => $partnerId,
             'branch_id'       => $branchId,
             'quantity'        => $quantity,
@@ -378,7 +387,11 @@ class WarehouseItemController extends Controller
             'status'          => $data['status'] ?? true,
         ]));
 
-        return response()->json(['data' => $item->load(['category:id,name', 'unit:id,name'])], 201);
+        if (array_key_exists('shared_branch_ids', $data)) {
+            $this->syncSharedBranches($item, (array) $data['shared_branch_ids']);
+        }
+
+        return response()->json(['data' => self::annotateBranches($item->load(['category:id,name', 'unit:id,name']))], 201);
     }
 
     /**
@@ -403,9 +416,13 @@ class WarehouseItemController extends Controller
             ]);
         }
 
-        $item->update($data);
+        $item->update(collect($data)->except('shared_branch_ids')->all());
 
-        return response()->json(['data' => $item->load(['category:id,name', 'unit:id,name'])]);
+        if (array_key_exists('shared_branch_ids', $data)) {
+            $this->syncSharedBranches($item, (array) $data['shared_branch_ids']);
+        }
+
+        return response()->json(['data' => self::annotateBranches($item->load(['category:id,name', 'unit:id,name']))]);
     }
 
     /**
@@ -460,6 +477,10 @@ class WarehouseItemController extends Controller
             'min_quantity'          => 'sometimes|numeric|min:0',
             'description'           => 'nullable|string',
             'status'                => 'sometimes|in:0,1,true,false',
+            // Kho dùng chung: các chi nhánh KHÁC dùng chung tồn kho của vật tư này (vd vật tư ở 252, dùng chung 254).
+            // Gửi mảng rỗng = bỏ dùng chung; không gửi = giữ nguyên. Chỉ chi nhánh cùng đối tác (kiểm ở syncSharedBranches()).
+            'shared_branch_ids'     => 'sometimes|array',
+            'shared_branch_ids.*'   => ['integer', (clone $branchRule)],
         ];
     }
 
@@ -479,12 +500,50 @@ class WarehouseItemController extends Controller
         }
 
         if (! $user->isSuperAdmin()) {
-            $branchIds = $user->rootProductCategoryIds();
-            if (! empty($branchIds) && ! in_array((int) $item->branch_id, array_map('intval', $branchIds), true)) {
+            $branchIds = array_map('intval', $user->rootProductCategoryIds());
+            if (! empty($branchIds) && array_intersect($item->allBranchIds(), $branchIds) === []) {
                 return response()->json(['message' => 'Không tìm thấy.'], 404);
             }
         }
 
         return $item;
+    }
+
+    // Vật tư của các chi nhánh này HOẶC được dùng chung cho các chi nhánh này (warehouse_item_branches).
+    private static function whereInBranches($query, array $branchIds): void
+    {
+        $branchIds = array_map('intval', $branchIds);
+        $query->where(fn ($q) => $q
+            ->whereIn('branch_id', $branchIds)
+            ->orWhereHas('sharedBranches', fn ($b) => $b->withoutGlobalScopes()->whereIn('categories.id', $branchIds)));
+    }
+
+    // Thêm shared_branches [{id, name}] + branch_ids (chi nhánh quản lý + dùng chung) vào response.
+    private static function annotateBranches(WarehouseItem $item): WarehouseItem
+    {
+        $shared = $item->relationLoaded('sharedBranches')
+            ? $item->sharedBranches
+            : $item->sharedBranches()->withoutGlobalScopes()->get(['categories.id', 'categories.name']);
+
+        $item->setAttribute('shared_branches', $shared->map(fn ($b) => ['id' => (int) $b->id, 'name' => $b->name])->values());
+        $item->setAttribute('branch_ids', collect([(int) $item->branch_id])->merge($shared->pluck('id')->map(fn ($id) => (int) $id))->filter()->unique()->values());
+        $item->unsetRelation('sharedBranches');
+
+        return $item;
+    }
+
+    private function syncSharedBranches(WarehouseItem $item, array $branchIds): void
+    {
+        $ids = collect($branchIds)->map(fn ($id) => (int) $id)->filter(fn ($id) => $id && $id !== (int) $item->branch_id)->unique();
+
+        $otherPartner = \Modules\Category\Entities\Category::withoutGlobalScopes()
+            ->whereIn('id', $ids)
+            ->where(fn ($q) => $q->whereNull('partner_id')->orWhere('partner_id', '!=', $item->partner_id))
+            ->exists();
+        if ($otherPartner) {
+            throw ValidationException::withMessages(['shared_branch_ids' => 'Chỉ dùng chung được với chi nhánh cùng đối tác.']);
+        }
+
+        $item->sharedBranches()->sync($ids->values()->all());
     }
 }

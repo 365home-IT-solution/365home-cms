@@ -18,12 +18,14 @@ class OrderService extends Model
         'price',
         'quantity',
         'subtotal',
+        'stock_deducted_at',
     ];
 
     protected $casts = [
         'price'    => 'integer',
         'quantity' => 'integer',
         'subtotal' => 'integer',
+        'stock_deducted_at' => 'datetime',
     ];
 
     public function order()

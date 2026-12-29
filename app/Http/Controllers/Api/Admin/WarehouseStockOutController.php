@@ -30,7 +30,8 @@ class WarehouseStockOutController extends Controller
 {
     /**
      * GET /api/admin/warehouse/stock-outs
-     * Query params: search (mã phiếu), reason (lọc phiếu có ít nhất 1 dòng khớp lý do), room_id, per_page
+     * Query params: search (mã phiếu), reason (lọc phiếu có ít nhất 1 dòng khớp lý do), room_id, source (manual|order|
+     *               order_service|order_extra), order_kind, order_code, per_page
      */
     public function index(Request $request): JsonResponse
     {
@@ -38,7 +39,7 @@ class WarehouseStockOutController extends Controller
         $user = $request->user();
 
         $query = WarehouseStockOut::query()
-            ->with(['room:id,name', 'employee:id,name', 'creator:id,fullname,email'])
+            ->with(['room:id,name', 'employee:id,name', 'creator:id,fullname,email', 'order' => fn ($q) => $q->withoutGlobalScopes()->select('id', 'order_code', 'buyer_name')])
             ->withCount('items')
             // BUG THẬT phát hiện qua rà soát: danh sách phiếu xuất không cho biết phiếu nào ĐÃ được
             // hoàn trả (dù dữ liệu đã liên kết đúng qua warehouse_stock_out_item_id) — nhân viên
@@ -67,6 +68,22 @@ class WarehouseStockOutController extends Controller
             $query->where('product_id', $request->string('room_id'));
         }
 
+        // Phiếu tự động theo đơn đặt phòng: source=manual (thủ công) | order | order_service | order_extra; order_kind;
+        // order_code (mã đơn).
+        if ($request->filled('source')) {
+            $request->string('source')->toString() === 'manual'
+                ? $query->whereNull('source')
+                : $query->where('source', $request->string('source'));
+        }
+
+        if ($request->filled('order_kind')) {
+            $query->where('order_kind', $request->string('order_kind'));
+        }
+
+        if ($request->filled('order_code')) {
+            $query->whereHas('order', fn ($q) => $q->withoutGlobalScopes()->where('order_code', $request->string('order_code')));
+        }
+
         $stockOuts = $query->orderByDesc('issued_at')->paginate($request->integer('per_page', 20));
 
         PartnerLabel::annotate($stockOuts->getCollection());
@@ -77,6 +94,7 @@ class WarehouseStockOutController extends Controller
             // Eloquent) — đổi tên rõ nghĩa hơn cho API, cùng tên "has_returns" đang dùng ở show().
             $stockOut->setAttribute('has_returns', (bool) $stockOut->getAttribute('return_items_exists'));
             unset($stockOut->return_items_exists);
+            self::annotateSource($stockOut);
 
             return $stockOut;
         });
@@ -113,6 +131,8 @@ class WarehouseStockOutController extends Controller
             $item->setAttribute('fully_returned', $item->remainingReturnable() <= 0);
         });
 
+        $stockOut->loadMissing(['order' => fn ($q) => $q->withoutGlobalScopes()->select('id', 'order_code', 'buyer_name', 'buyer_phone')]);
+        self::annotateSource($stockOut);
         $stockOut->setAttribute('has_returns', $stockOut->items->sum('returned_quantity') > 0);
         $stockOut->setAttribute('fully_returned', $stockOut->items->every(fn ($item) => $item->fully_returned));
 
@@ -282,6 +302,13 @@ class WarehouseStockOutController extends Controller
         }
 
         return [$item->partner_id, (int) $item->branch_id];
+    }
+
+    // Nhãn nguồn / loại đơn cho phiếu tự động theo đơn đặt phòng (OrderStockService).
+    private static function annotateSource(WarehouseStockOut $stockOut): void
+    {
+        $stockOut->setAttribute('source_label', WarehouseStockOut::SOURCES[$stockOut->source] ?? 'Thủ công');
+        $stockOut->setAttribute('order_kind_label', WarehouseStockOut::ORDER_KINDS[$stockOut->order_kind] ?? null);
     }
 
     private function findOwned(Request $request, int $id): WarehouseStockOut|JsonResponse

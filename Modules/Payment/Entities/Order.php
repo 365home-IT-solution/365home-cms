@@ -114,9 +114,13 @@ class Order extends Model implements Eventable
         'commission_finalized_at',
         'subsidy_held_at',
         'subsidy_held_reason',
+        // Liên kết kho (Modules\Warehouse\App\Services\OrderStockService): đã trừ bộ vật tư / trạng thái kiểm tra vật tư.
+        'stock_deducted_at',
+        'stock_check_status',
     ];
 
     protected $casts = [
+        'stock_deducted_at'      => 'datetime',
         'hidden_from_lookup'     => 'boolean',
         'customer_hidden_at'     => 'datetime',
         'cccd_data'              => 'array',

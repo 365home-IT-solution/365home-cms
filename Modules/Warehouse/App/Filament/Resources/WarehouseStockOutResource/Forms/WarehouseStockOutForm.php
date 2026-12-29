@@ -54,6 +54,26 @@ class WarehouseStockOutForm
                         )))
                         ->visibleOn('edit'),
 
+                    // Phiếu tự động theo đơn (OrderStockService): đơn, nguồn, loại đơn + ghi chú tóm tắt (số khung, bộ đã
+                    // áp, dịch vụ khách gọi). Chỉ để đọc.
+                    Placeholder::make('stockout_order_display')
+                        ->label('Phiếu theo đơn đặt phòng')
+                        ->content(function (WarehouseStockOut $record) {
+                            $order = $record->order()->withoutGlobalScopes()->first(['id', 'order_code', 'buyer_name', 'buyer_phone']);
+
+                            return new HtmlString(sprintf(
+                                '<div class="space-y-1 text-sm"><div><span class="font-semibold">Đơn #%s</span> — %s %s</div><div>%s · %s</div><div class="text-gray-600 dark:text-gray-300">%s</div></div>',
+                                e($order?->order_code ?? '?'),
+                                e($order?->buyer_name ?? ''),
+                                e($order?->buyer_phone ?? ''),
+                                e(WarehouseStockOut::SOURCES[$record->source] ?? $record->source),
+                                e(WarehouseStockOut::ORDER_KINDS[$record->order_kind] ?? '—'),
+                                nl2br(e((string) $record->note)),
+                            ));
+                        })
+                        ->visible(fn (?WarehouseStockOut $record) => $record?->order_id !== null)
+                        ->columnSpanFull(),
+
                     // Xem giải thích 'default' => 1 ở WarehouseItemForm — Grid::make(N)/->columns(N)/
                     // ->columnSpan(N) dạng số nguyên không tự có mobile, phải khai báo tường minh.
                     Grid::make(['default' => 1, 'lg' => 2])->schema([

@@ -70,6 +70,8 @@ use App\Http\Controllers\Api\Admin\ManualLockPasswordController;
 use App\Http\Controllers\Api\Admin\UnlockController as AdminUnlockController;
 use App\Http\Controllers\Api\Admin\WarehouseCategoryController;
 use App\Http\Controllers\Api\Admin\WarehouseItemController;
+use App\Http\Controllers\Api\Admin\WarehouseKitController;
+use App\Http\Controllers\Api\Admin\WarehouseOrderStockController;
 use App\Http\Controllers\Api\Admin\WarehouseStockCheckController;
 use App\Http\Controllers\Api\Admin\WarehouseStockInController;
 use App\Http\Controllers\Api\Admin\WarehouseStockOutController;
@@ -1521,10 +1523,52 @@ Route::middleware(['auth:sanctum', 'admin.api'])->prefix('admin/cccd')->name('ap
 |                                                   nên truyền warehouse_stock_out_item_id để hệ
 |                                                   thống tự chặn hoàn vượt số đã xuất)
 | GET    /api/admin/warehouse/stock-checks      → ?search=&per_page=  |  GET/{id}  |  POST/PUT/DELETE
+|
+| Vật tư dùng chung chi nhánh: items index/scan/show trả thêm shared_branches + branch_ids; POST/PUT items nhận
+| shared_branch_ids[] (các chi nhánh khác cùng đối tác dùng chung tồn kho; [] = bỏ dùng chung). ?branch_id= lọc gồm cả
+| vật tư được dùng chung cho chi nhánh đó.
+|
+| ── Đơn đặt phòng ↔ kho (Modules\Warehouse\App\Services\OrderStockService) ──
+| GET    /api/admin/warehouse/kits/options      → types, branches, rooms, services, skus cho form bộ vật tư
+| GET    /api/admin/warehouse/kits              → ?type=free|conditional|service&branch_id=&active=&search=&per_page=
+|                                                   GET/{id}  |  POST/PUT/DELETE — body: name, type, min_hourly_slots,
+|                                                   additional_service_id, is_active, note, branch_ids[], room_ids[],
+|                                                   items[{sku | warehouse_item_id, quantity}]
+| GET    /api/admin/warehouse/stock-groups      → "kho" để chọn: chi nhánh dùng chung vật tư gom 1 kho
+|                                                   [{key:"12,15", branch_ids:[12,15], name}]
+| GET    /api/admin/warehouse/order-stocks      → ?branch_ids=12,15&need=todo|done|all&search=&per_page= — đơn cần
+|                                                   kiểm phòng / thu hồi
+| GET    /api/admin/warehouse/order-stocks/{order}            → chi tiết: vật tư đã cấp / đã thu / còn thu được,
+|                                                                 phiếu xuất + hoàn trả, vật tư cấp thêm được
+| POST   /api/admin/warehouse/order-stocks/{order}/reclaim    → { returns:[{stock_out_item_id, quantity}],
+|                                                                 extras:[{warehouse_item_id, quantity}], note? }
+|                                                                 + thu hồi / − cấp thêm, xong = đã xử lý
+| POST   /api/admin/warehouse/order-stocks/{order}/return-all → "Đầy đủ vật tư" — hoàn lại toàn bộ
+| POST   /api/admin/warehouse/order-stocks/{order}/complete   → "Không thu hồi" — đã kiểm, không thay đổi
+|                                                   ({order} = id hoặc mã đơn)
 |--------------------------------------------------------------------------
 */
 Route::middleware(['auth:sanctum', 'admin.api'])->prefix('admin/warehouse')->name('api.admin.warehouse.')->group(function () {
     Route::get('scan', [WarehouseItemController::class, 'scan'])->name('scan');
+
+    Route::prefix('kits')->name('kits.')->group(function () {
+        Route::get('/options', [WarehouseKitController::class, 'options'])->name('options');
+        Route::get('/', [WarehouseKitController::class, 'index'])->name('index');
+        Route::get('/{id}', [WarehouseKitController::class, 'show'])->name('show')->whereNumber('id');
+        Route::post('/', [WarehouseKitController::class, 'store'])->name('store');
+        Route::put('/{id}', [WarehouseKitController::class, 'update'])->name('update')->whereNumber('id');
+        Route::delete('/{id}', [WarehouseKitController::class, 'destroy'])->name('destroy')->whereNumber('id');
+    });
+
+    Route::get('stock-groups', [WarehouseOrderStockController::class, 'stockGroups'])->name('stock-groups');
+
+    Route::prefix('order-stocks')->name('order-stocks.')->group(function () {
+        Route::get('/', [WarehouseOrderStockController::class, 'index'])->name('index');
+        Route::get('/{order}', [WarehouseOrderStockController::class, 'show'])->name('show');
+        Route::post('/{order}/reclaim', [WarehouseOrderStockController::class, 'reclaim'])->name('reclaim');
+        Route::post('/{order}/return-all', [WarehouseOrderStockController::class, 'returnAll'])->name('return-all');
+        Route::post('/{order}/complete', [WarehouseOrderStockController::class, 'complete'])->name('complete');
+    });
 
     Route::prefix('categories')->name('categories.')->group(function () {
         Route::get('/', [WarehouseCategoryController::class, 'index'])->name('index');

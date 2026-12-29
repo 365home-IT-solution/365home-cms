@@ -27,6 +27,9 @@ class WarehouseServiceProvider extends ServiceProvider
         $this->registerConfig();
         $this->registerViews();
         $this->loadMigrationsFrom(module_path($this->moduleName, 'Database/migrations'));
+
+        // Đơn đặt phòng ↔ kho: tự trừ bộ vật tư / dịch vụ khi thanh toán, hoàn khi huỷ / hoàn tiền.
+        \Modules\Payment\Entities\Order::observe(\Modules\Warehouse\App\Observers\OrderStockObserver::class);
     }
 
     /**

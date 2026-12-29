@@ -28,12 +28,30 @@ class WarehouseStockOut extends Model
         'other'        => 'Khác',
     ];
 
+    // Phiếu tự động theo đơn đặt phòng (OrderStockService) — cột "source".
+    public const SOURCES = [
+        'order'         => 'Theo đơn (bộ vật tư + dịch vụ khi đặt)',
+        'order_service' => 'Dịch vụ gọi thêm khi đang ở',
+        'order_extra'   => 'Cấp thêm khi kiểm phòng',
+    ];
+
+    // Loại đơn của phiếu xuất theo đơn — cột "order_kind".
+    public const ORDER_KINDS = [
+        'normal'              => 'Đơn thường',
+        'conditional'         => 'Đơn theo điều kiện',
+        'service'             => 'Đơn có dịch vụ gọi thêm',
+        'conditional_service' => 'Điều kiện + dịch vụ',
+    ];
+
     protected $fillable = [
         'partner_id',
         'branch_id',
         'code',
         'employee_id',
         'product_id',
+        'order_id',
+        'source',
+        'order_kind',
         'issued_to',
         'issued_at',
         'note',
@@ -112,6 +130,12 @@ class WarehouseStockOut extends Model
     public function employee(): BelongsTo
     {
         return $this->belongsTo(Employee::class);
+    }
+
+    // Đơn đặt phòng sinh ra phiếu (phiếu tự động — xem Modules\Warehouse\App\Services\OrderStockService).
+    public function order(): BelongsTo
+    {
+        return $this->belongsTo(\Modules\Payment\Entities\Order::class, 'order_id')->withoutGlobalScopes();
     }
 
     public function room(): BelongsTo

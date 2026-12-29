@@ -29,6 +29,41 @@ class WarehouseStockOutTable
                     ->sortable()
                     ->weight('bold'),
 
+                // Phiếu tự động theo đơn đặt phòng (OrderStockService): mã đơn + nguồn + loại đơn.
+                TextColumn::make('order.order_code')
+                    ->label('Đơn hàng')
+                    ->placeholder('—')
+                    ->copyable()
+                    ->searchable(),
+
+                TextColumn::make('source')
+                    ->label('Nguồn')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state) => WarehouseStockOut::SOURCES[$state] ?? 'Thủ công')
+                    ->color(fn (?string $state) => $state ? 'info' : 'gray')
+                    ->default('manual'),
+
+                TextColumn::make('order_kind')
+                    ->label('Loại đơn')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state) => WarehouseStockOut::ORDER_KINDS[$state] ?? '—')
+                    ->color(fn (?string $state) => match ($state) {
+                        'conditional'         => 'warning',
+                        'service'             => 'info',
+                        'conditional_service' => 'danger',
+                        default               => 'success',
+                    })
+                    ->placeholder('—')
+                    ->toggleable(),
+
+                TextColumn::make('note')
+                    ->label('Ghi chú phiếu')
+                    ->formatStateUsing(fn (?string $state) => $state ? new \Illuminate\Support\HtmlString(nl2br(e($state))) : null)
+                    ->html()
+                    ->placeholder('—')
+                    ->wrap()
+                    ->toggleable(isToggledHiddenByDefault: true),
+
                 TextColumn::make('reasons')
                     ->label('Lý do')
                     // "Lý do" giờ ở cấp DÒNG (warehouse_stock_out_items.reason, xem
@@ -80,8 +115,21 @@ class WarehouseStockOutTable
                     ->toggleable(isToggledHiddenByDefault: true)
                     ->searchable(),
             ])
-            ->modifyQueryUsing(fn ($query) => $query->with('items'))
+            ->modifyQueryUsing(fn ($query) => $query->with(['items', 'order' => fn ($q) => $q->withoutGlobalScopes()->select('id', 'order_code')]))
             ->filters([
+                SelectFilter::make('source')
+                    ->label('Nguồn')
+                    ->options(['manual' => 'Thủ công'] + WarehouseStockOut::SOURCES)
+                    ->query(fn ($query, array $data) => match ($data['value'] ?? null) {
+                        null, ''  => $query,
+                        'manual'  => $query->whereNull('source'),
+                        default   => $query->where('source', $data['value']),
+                    }),
+
+                SelectFilter::make('order_kind')
+                    ->label('Loại đơn')
+                    ->options(WarehouseStockOut::ORDER_KINDS),
+
                 SelectFilter::make('reason')
                     ->label('Lý do')
                     ->options(WarehouseStockOut::REASONS)

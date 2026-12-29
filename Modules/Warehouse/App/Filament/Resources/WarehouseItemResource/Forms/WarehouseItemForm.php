@@ -27,7 +27,8 @@ class WarehouseItemForm
     {
         return $form->schema([
             self::partnerHidden(),
-            self::branchInput(),
+            self::branchHidden(),
+            self::branchesInput(),
 
             // Ép rõ 'default' => 1 cho MỌI Grid/columnSpan trong module kho — dùng số nguyên đơn
             // (vd Grid::make(2)) chỉ gán cột cho breakpoint "lg" (Filament\Forms\Concerns\HasColumns),
@@ -184,7 +185,7 @@ class WarehouseItemForm
     // Không còn Select "Đối tác" cho super_admin nữa (theo yêu cầu: chỉ cần chọn Chi nhánh, dù
     // header đang "Chọn tất cả" hay đã thu hẹp) — nhưng bảng dữ liệu vẫn cần cột partner_id để lọc
     // đúng theo BelongsToPartner, nên vẫn phải GỬI giá trị này lên, chỉ là không hỏi tay nữa: luôn
-    // suy ngầm từ chi nhánh đã/đang chọn ở branchInput() (default khi có sẵn 1 chi nhánh active,
+    // suy ngầm từ chi nhánh đã/đang chọn ở branchesInput() (default khi có sẵn 1 chi nhánh active,
     // hoặc gán lại qua afterStateUpdated() ngay khi super_admin chọn 1 chi nhánh bất kỳ).
     private static function partnerHidden(): Hidden
     {
@@ -193,67 +194,108 @@ class WarehouseItemForm
             ->dehydrated();
     }
 
-    // super_admin: liệt kê THẲNG danh sách chi nhánh để chọn — không còn hỏi Đối tác trước nữa.
-    // Nếu header đã thu hẹp (1 hoặc nhiều chi nhánh cụ thể), chỉ liệt kê đúng các chi nhánh đó; nếu
-    // header đang "Chọn tất cả" thì liệt kê toàn bộ chi nhánh của mọi đối tác (searchable). Chọn
-    // xong thì tự gán partner_id ngầm theo chi nhánh vừa chọn (afterStateUpdated + partnerHidden()).
-    // Field tự ẩn khi phạm vi active co về đúng 1 chi nhánh — tự gán, không cần chọn.
-    private static function branchInput(): Select
+    // Chi nhánh QUẢN LÝ vật tư (warehouse_items.branch_id) — không hỏi riêng nữa, luôn suy từ ô "Chi nhánh" (chọn
+    // nhiều) bên dưới: giữ nguyên chi nhánh cũ nếu vẫn còn được chọn, ngược lại lấy chi nhánh chọn đầu tiên.
+    private static function branchHidden(): Hidden
     {
-        return Select::make('branch_id')
+        return Hidden::make('branch_id')
+            ->default(fn () => self::defaultBranchId())
+            ->dehydrated();
+    }
+
+    // MỘT ô "Chi nhánh" chọn được nhiều: chọn 1 chi nhánh = vật tư riêng của chi nhánh đó; chọn nhiều = các chi nhánh
+    // DÙNG CHUNG tồn kho của vật tư này (vd chọn 252 + 254 → 2 chi nhánh dùng chung). Chi nhánh đầu tiên làm chi nhánh
+    // quản lý (branch_id), các chi nhánh còn lại lưu vào warehouse_item_branches (quan hệ sharedBranches) — đơn ở bất kỳ
+    // chi nhánh nào trong số đó đều tự trừ đúng vật tư này, nhân viên các chi nhánh đó đều thấy / xuất được.
+    //
+    // super_admin: liệt kê THẲNG danh sách chi nhánh (header đã thu hẹp → các chi nhánh cùng đối tác với chi nhánh đang
+    // chọn ở header; "Chọn tất cả" → mọi chi nhánh). Đã chọn 1 chi nhánh thì chỉ còn liệt kê chi nhánh CÙNG ĐỐI TÁC, và
+    // tự gán partner_id ngầm theo chi nhánh quản lý. Tài khoản thường: các chi nhánh mình được quản lý. Ô tự ẩn khi chỉ
+    // có đúng 1 chi nhánh để chọn — tự gán, không cần chọn.
+    private static function branchesInput(): Select
+    {
+        return Select::make('branch_ids')
             ->label('Chi nhánh')
-            ->options(function () {
-                $user = auth()->user();
-
-                if ($user?->isSuperAdmin()) {
-                    $narrowedIds = self::headerActiveBranchIds();
-
-                    $query = Category::query()
-                        ->where('category_type', 'product')
-                        ->whereNull('parent_id');
-
-                    if (! empty($narrowedIds)) {
-                        $query->whereIn('id', $narrowedIds);
-                    }
-
-                    return $query->orderBy('name')->pluck('name', 'id')->all();
+            ->multiple()
+            ->options(fn (Get $get) => self::branchOptions((array) $get('branch_ids')))
+            ->default(fn () => array_filter([self::defaultBranchId()]))
+            ->afterStateHydrated(function (Select $component, $record) {
+                if (! $record instanceof WarehouseItem || ! $record->exists) {
+                    return;
                 }
 
-                return Category::query()
-                    ->whereIn('id', $user?->effectiveBranchIds() ?? [])
-                    ->orderBy('name')
-                    ->pluck('name', 'id')
-                    ->all();
-            })
-            ->default(function () {
-                $user = auth()->user();
-                if ($user?->isSuperAdmin()) {
-                    return self::singleActiveBranch()?->id;
-                }
-                $branchIds = $user?->effectiveBranchIds() ?? [];
-
-                return count($branchIds) === 1 ? $branchIds[0] : null;
+                $component->state($record->allBranchIds());
             })
             ->searchable()
             ->preload()
             ->required()
             ->live()
-            ->afterStateUpdated(function ($state, Set $set) {
-                if (! (auth()->user()?->isSuperAdmin() ?? false) || ! $state) {
-                    return;
-                }
+            ->afterStateUpdated(function ($state, Get $get, Set $set) {
+                $ids = array_values(array_map('intval', array_filter((array) $state)));
+                $current = (int) $get('branch_id');
+                $ownerId = in_array($current, $ids, true) ? $current : ($ids[0] ?? null);
 
-                $set('partner_id', Category::find($state)?->partner_id);
-            })
-            ->visible(function () {
-                $user = auth()->user();
-                if ($user?->isSuperAdmin()) {
-                    return ! self::singleActiveBranch();
-                }
+                $set('branch_id', $ownerId);
 
-                return count($user?->effectiveBranchIds() ?? []) > 1;
+                if ($ownerId && (auth()->user()?->isSuperAdmin() ?? false)) {
+                    $set('partner_id', Category::withoutGlobalScopes()->whereKey($ownerId)->value('partner_id'));
+                }
             })
-            ->helperText('Bắt buộc chọn — nếu không, vật tư sẽ không hiện với bất kỳ tài khoản đối tác nào.')
+            ->dehydrated(false)
+            ->saveRelationshipsUsing(function (WarehouseItem $record, $state) {
+                $shared = collect((array) $state)
+                    ->map(fn ($id) => (int) $id)
+                    ->filter(fn ($id) => $id && $id !== (int) $record->branch_id)
+                    ->unique()
+                    ->values()
+                    ->all();
+
+                $record->sharedBranches()->sync($shared);
+            })
+            ->visible(fn () => count(self::branchOptions([])) > 1)
+            ->helperText('Chọn 1 chi nhánh nếu vật tư chỉ dùng riêng. Chọn nhiều chi nhánh (vd 252 và 254) nếu các chi nhánh đó dùng chung tồn kho của vật tư này.')
             ->columnSpanFull();
+    }
+
+    /** @return array<int|string, string> [id => tên chi nhánh] */
+    private static function branchOptions(array $selected): array
+    {
+        $user = auth()->user();
+        $query = Category::withoutGlobalScopes()
+            ->where('category_type', 'product')
+            ->whereNull('parent_id');
+
+        if ($user?->isSuperAdmin()) {
+            $narrowedIds = self::headerActiveBranchIds();
+
+            if (! empty($narrowedIds)) {
+                $partnerIds = Category::withoutGlobalScopes()->whereIn('id', $narrowedIds)->pluck('partner_id')->filter()->unique()->all();
+                $query->where(fn ($q) => $q->whereIn('id', $narrowedIds)->orWhereIn('partner_id', $partnerIds));
+            }
+        } else {
+            $query->whereIn('id', $user?->effectiveBranchIds() ?? []);
+        }
+
+        // Đã chọn chi nhánh → chỉ cho chọn thêm chi nhánh cùng đối tác (kho dùng chung không vượt đối tác).
+        $firstId = collect($selected)->filter()->first();
+        if ($firstId) {
+            $partnerId = Category::withoutGlobalScopes()->whereKey($firstId)->value('partner_id');
+            if ($partnerId) {
+                $query->where(fn ($q) => $q->where('partner_id', $partnerId)->orWhereIn('id', array_filter($selected)));
+            }
+        }
+
+        return $query->orderBy('name')->pluck('name', 'id')->all();
+    }
+
+    private static function defaultBranchId(): ?int
+    {
+        $user = auth()->user();
+        if ($user?->isSuperAdmin()) {
+            return self::singleActiveBranch()?->id;
+        }
+        $branchIds = $user?->effectiveBranchIds() ?? [];
+
+        return count($branchIds) === 1 ? (int) $branchIds[0] : null;
     }
 }

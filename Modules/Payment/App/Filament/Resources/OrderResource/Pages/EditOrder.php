@@ -761,7 +761,20 @@ class EditOrder extends EditRecord
                         ->numeric()
                         ->minValue(1)
                         ->required()
+                        ->live(onBlur: true)
                         ->default(fn () => (int) $this->record->full_amount),
+                    // Vật tư đã tự trừ của đơn (Modules\Warehouse\App\Services\OrderStockService): chỉ hỏi khi khách CÓ THỂ đã vào
+                    // phòng và hoàn TOÀN BỘ — chưa tới giờ nhận / chưa mở khoá thì tự cộng lại kho, hoàn một phần thì giữ nguyên.
+                    \Filament\Forms\Components\Radio::make('stock_option')
+                        ->label('Vật tư trong phòng')
+                        ->options([
+                            'check' => 'Kiểm tra lại vật tư (nhân viên dọn phòng nhập số thu hồi)',
+                            'full'  => 'Đầy đủ vật tư (cộng lại toàn bộ vào kho)',
+                        ])
+                        ->default('check')
+                        ->visible(fn (\Filament\Forms\Get $get) => app(\Modules\Warehouse\App\Services\OrderStockService::class)->guestMayHaveStayed($this->record)
+                            && app(\Modules\Warehouse\App\Services\OrderStockService::class)->hasAutoStockOut($this->record)
+                            && (int) $get('refund_amount') >= app(\App\Services\OrderCommissionService::class)->paidAmount($this->record)),
                     \Filament\Forms\Components\Select::make('refund_method')
                         ->label('Phương thức hoàn')
                         ->options(['cash' => 'Tiền mặt', 'transfer' => 'Chuyển khoản'])
@@ -793,6 +806,10 @@ class EditOrder extends EditRecord
                             null,
                             $data['refund_fault'] ?? null,
                         );
+
+                        if (! empty($data['stock_option'])) {
+                            app(\Modules\Warehouse\App\Services\OrderStockService::class)->applyRefundChoice($record->fresh(), $data['stock_option']);
+                        }
 
                         AuditLogger::log(
                             'update', 'Order', $record, [],

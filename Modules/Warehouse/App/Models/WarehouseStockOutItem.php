@@ -14,6 +14,22 @@ class WarehouseStockOutItem extends Model
     // làm tiêu chí sắp xếp phụ trong VIEW warehouse_stock_movements.
     protected $dateFormat = 'Y-m-d H:i:s.u';
 
+    // Bật trong lúc tạo phiếu xuất TỰ ĐỘNG từ đơn đặt phòng (OrderStockService) — cho phép tồn âm để không bao giờ
+    // chặn khách đặt phòng vì kho thiếu hàng. Phiếu xuất tay vẫn bị chặn xuất quá tồn như cũ.
+    private static bool $skipStockGuard = false;
+
+    public static function withoutStockGuard(callable $callback): mixed
+    {
+        $previous = static::$skipStockGuard;
+        static::$skipStockGuard = true;
+
+        try {
+            return $callback();
+        } finally {
+            static::$skipStockGuard = $previous;
+        }
+    }
+
     protected $fillable = [
         'warehouse_stock_out_id',
         'warehouse_item_id',
@@ -35,6 +51,10 @@ class WarehouseStockOutItem extends Model
         // WarehouseStockOutForm (vd: tinker, artisan command, API nội bộ...). Form đã tự chặn và
         // báo lỗi thân thiện hơn — đây chỉ là lớp bảo vệ cuối cùng ở tầng dữ liệu.
         static::creating(function (WarehouseStockOutItem $line) {
+            if (static::$skipStockGuard) {
+                return;
+            }
+
             $available = (float) (WarehouseItem::whereKey($line->warehouse_item_id)->value('quantity') ?? 0);
 
             if ((float) $line->quantity > $available) {
@@ -43,6 +63,10 @@ class WarehouseStockOutItem extends Model
         });
 
         static::updating(function (WarehouseStockOutItem $line) {
+            if (static::$skipStockGuard) {
+                return;
+            }
+
             $originalQuantity = (float) $line->getOriginal('quantity');
             $originalItemId   = $line->getOriginal('warehouse_item_id');
             $currentStock     = (float) (WarehouseItem::whereKey($line->warehouse_item_id)->value('quantity') ?? 0);

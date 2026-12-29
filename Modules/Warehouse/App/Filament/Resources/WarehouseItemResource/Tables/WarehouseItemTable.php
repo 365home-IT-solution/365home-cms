@@ -16,6 +16,7 @@ use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Modules\Warehouse\App\Filament\Support\WarehousePrinter;
 use Modules\Warehouse\App\Models\WarehouseCategory;
@@ -26,6 +27,11 @@ class WarehouseItemTable
     public static function table(Table $table): Table
     {
         return $table
+            // Nạp sẵn chi nhánh quản lý + chi nhánh dùng chung cho cột "Chi nhánh" (tránh N+1).
+            ->modifyQueryUsing(fn (Builder $query) => $query->with([
+                'branch' => fn ($q) => $q->withoutGlobalScopes(),
+                'sharedBranches' => fn ($q) => $q->withoutGlobalScopes(),
+            ]))
             ->columns([
                 TextColumn::make('sku')
                     ->label('SKU')
@@ -98,13 +104,22 @@ class WarehouseItemTable
                 // tác thường không cần thấy hàng ngày, để mặc định hiện sẽ chiếm chỗ vô ích.
                 PartnerTableHelpers::column()->toggledHiddenByDefault(),
 
+                // Chi nhánh quản lý + các chi nhánh dùng chung vật tư (warehouse_item_branches) — vd "252 … | 254 …".
                 TextColumn::make('branch.name')
                     ->label('Chi nhánh')
+                    ->state(fn (WarehouseItem $record) => collect([$record->branch?->name])
+                        ->merge($record->sharedBranches->pluck('name'))
+                        ->filter()
+                        ->unique()
+                        ->values()
+                        ->all())
                     ->badge()
                     ->color('gray')
                     ->placeholder('— Chưa gán chi nhánh —')
                     ->toggleable(isToggledHiddenByDefault: true)
-                    ->searchable(),
+                    ->searchable(query: fn (Builder $query, string $search) => $query->where(fn (Builder $q) => $q
+                        ->whereHas('branch', fn (Builder $b) => $b->withoutGlobalScopes()->where('name', 'like', "%{$search}%"))
+                        ->orWhereHas('sharedBranches', fn (Builder $b) => $b->withoutGlobalScopes()->where('categories.name', 'like', "%{$search}%")))),
             ])
             ->filters([
                 SelectFilter::make('warehouse_category_id')
