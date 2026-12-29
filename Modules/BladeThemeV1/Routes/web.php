@@ -192,6 +192,10 @@ Route::get('/thue-xe/qr', [BladeThemeV1Controller::class, 'vehicleRentalQr'])->m
 Route::get('/huong-dan-su-dung', [BladeThemeV1Controller::class, 'usageGuidePage'])->name('usage-guide.page');
 // Thay CMS Page id 64 (chỉ có khối liên hệ, không có nội dung hướng dẫn) — cùng cơ chế override.
 Route::get('/huong-dan-tu-check-in', [BladeThemeV1Controller::class, 'selfCheckinGuidePage'])->name('self-checkin-guide.page');
+// Bảng giá từng khung giờ + Ưu đãi — 2 trang trong bộ sitelinks thương hiệu ("365home", "365 home cần thơ")
+// cùng /homestay/can-tho và /ticket-booking. Khai báo sau createRoutes() nên luôn thắng nếu menu CMS có item trùng url.
+Route::get('/bang-gia', [BladeThemeV1Controller::class, 'priceTablePage'])->name('price-table.page');
+Route::get('/uu-dai', [BladeThemeV1Controller::class, 'promotionsPage'])->name('promotions.page');
 // Trang đích SEO theo nhu cầu tìm kiếm (homestay Cần Thơ theo giờ / tự check-in / Ninh Kiều) — xem
 // Modules\BladeThemeV1\Support\LandingPages. Slug liệt kê cứng nên không nuốt URL nào khác.
 Route::get('/{landing}', [BladeThemeV1Controller::class, 'landingPage'])

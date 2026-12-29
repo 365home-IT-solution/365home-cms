@@ -54,6 +54,8 @@
             <div>
                 <h3 class="text-base font-bold text-[#222222] mb-4">Giới thiệu</h3>
                 <ul class="space-y-3 text-sm text-[#4B5563]">
+                    <li><a href="{{ url('/bang-gia') }}" class="hover:text-primary transition-colors">Bảng giá</a></li>
+                    <li><a href="{{ url('/uu-dai') }}" class="hover:text-primary transition-colors">Ưu đãi</a></li>
                     <li><a href="https://365home.vn/privacy" class="hover:text-primary transition-colors">Chính sách và bảo mật thông tin</a></li>
                     <li><a href="https://365home.vn/noi-quy-va-quy-dinh" class="hover:text-primary transition-colors">Nội quy và Quy định</a></li>
                     <li><a href="https://365home.vn/hinh-thuc-thanh-toan" class="hover:text-primary transition-colors">Hình thức thanh toán</a></li>

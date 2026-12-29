@@ -285,6 +285,9 @@
                 '@type'    => 'Organization',
                 '@id'      => $orgId,
                 'name'     => '365 Home',
+                // Các cách khách gõ tên thương hiệu — giúp Google gộp "365home" / "365 home cần thơ" / "home 365"
+                // về cùng 1 thực thể (sitelinks + tên trang web trên kết quả tìm kiếm).
+                'alternateName' => ['365home', '365 Home Cần Thơ', 'Home 365'],
                 'url'      => url('/'),
                 'logo'     => !empty($gs->brand_logo) ? ['@type' => 'ImageObject', 'url' => url('/storage/' . $gs->brand_logo)] : null,
                 'email'    => '365home.cantho@gmail.com',
@@ -302,6 +305,7 @@
                 '@type'      => 'WebSite',
                 '@id'        => 'https://365home.vn/#website',
                 'name'       => '365 Home',
+                'alternateName' => ['365home', '365 Home Cần Thơ'],
                 'url'        => url('/'),
                 'inLanguage' => 'vi-VN',
                 'publisher'  => ['@id' => $orgId],

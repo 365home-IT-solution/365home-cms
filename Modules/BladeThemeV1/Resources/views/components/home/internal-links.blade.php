@@ -3,6 +3,41 @@
      tailwind.home.config.js — thêm class mới thì build lại home.css. --}}
 @php($links = \Modules\BladeThemeV1\Support\HomeInternalLinks::get())
 
+{{-- Lối tắt tới các trang chính — anchor text đặt ĐÚNG tên muốn Google dùng làm sitelink khi tìm "365home" /
+     "365 home cần thơ" (Homestay Cần Thơ / Bảng giá / Ưu đãi / Tra cứu đơn đặt phòng), khớp title + H1 + menu.
+     Chỉ dùng class đã có sẵn trong file này (home.css build theo tailwind.home.config.js). --}}
+<section class="bg-white py-6 lg:py-10" aria-labelledby="home-quick-nav-title">
+    <div class="mx-auto max-w-7xl px-4 sm:px-6">
+        <h2 id="home-quick-nav-title" class="mb-4 text-xl lg:text-2xl font-bold text-gray-900">Đặt phòng tại 365 Home</h2>
+        <ul class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <li>
+                <a href="{{ url('/homestay/can-tho') }}" class="block h-full rounded-xl border border-gray-200 bg-white px-4 py-3 hover:border-gray-400">
+                    <span class="block text-sm font-semibold text-gray-900">Homestay Cần Thơ</span>
+                    <span class="mt-0.5 block text-xs text-gray-500">Danh sách phòng, lịch trống từng chi nhánh</span>
+                </a>
+            </li>
+            <li>
+                <a href="{{ url('/bang-gia') }}" class="block h-full rounded-xl border border-gray-200 bg-white px-4 py-3 hover:border-gray-400">
+                    <span class="block text-sm font-semibold text-gray-900">Bảng giá</span>
+                    <span class="mt-0.5 block text-xs text-gray-500">Giá từng khung giờ, khung giờ khuyến mãi hôm nay</span>
+                </a>
+            </li>
+            <li>
+                <a href="{{ url('/uu-dai') }}" class="block h-full rounded-xl border border-gray-200 bg-white px-4 py-3 hover:border-gray-400">
+                    <span class="block text-sm font-semibold text-gray-900">Ưu đãi</span>
+                    <span class="mt-0.5 block text-xs text-gray-500">Voucher 200K, mã mời, thẻ cào, mảnh ghép</span>
+                </a>
+            </li>
+            <li>
+                <a href="{{ url('/ticket-booking') }}" class="block h-full rounded-xl border border-gray-200 bg-white px-4 py-3 hover:border-gray-400">
+                    <span class="block text-sm font-semibold text-gray-900">Tra cứu đơn đặt phòng</span>
+                    <span class="mt-0.5 block text-xs text-gray-500">Xem lại mã mở khoá tự check-in</span>
+                </a>
+            </li>
+        </ul>
+    </div>
+</section>
+
 @if (!empty($links['posts']))
     <section class="bg-white py-6 lg:py-10" aria-labelledby="home-posts-title">
         <div class="mx-auto max-w-7xl px-4 sm:px-6">

@@ -13,6 +13,26 @@
     </url>
     @endforeach
 
+    {{-- ==================== KHU VỰC (/{type}/{location}) ==================== --}}
+    @foreach($areaPages ?? [] as $area)
+    <url>
+        <loc>{{ $area['url'] }}</loc>
+        <lastmod>{{ $area['lastmod'] }}</lastmod>
+        <changefreq>daily</changefreq>
+        <priority>0.9</priority>
+    </url>
+    @endforeach
+
+    {{-- ==================== CHI NHÁNH (/{type}/{location}/{slug}) ==================== --}}
+    @foreach($branchPages ?? [] as $branchPage)
+    <url>
+        <loc>{{ $branchPage['url'] }}</loc>
+        <lastmod>{{ $branchPage['lastmod'] }}</lastmod>
+        <changefreq>daily</changefreq>
+        <priority>0.9</priority>
+    </url>
+    @endforeach
+
     {{-- ==================== BÀI VIẾT ==================== --}}
     @foreach($posts as $post)
     <url>

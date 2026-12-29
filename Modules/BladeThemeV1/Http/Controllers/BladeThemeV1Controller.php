@@ -811,6 +811,47 @@ class BladeThemeV1Controller extends Controller
         ]);
     }
 
+    // /bang-gia — giá từng khung giờ của từng phòng homestay Cần Thơ cho hôm nay, gồm giá sau khuyến mãi
+    // (Support\CanThoPriceTable, cùng hàm tính tiền với lịch đặt phòng). Trang "So sánh" của bộ sitelinks.
+    public function priceTablePage()
+    {
+        $seoData = [
+            'seo_title' => 'Bảng giá phòng homestay Cần Thơ theo giờ, qua đêm | 365 HOME',
+            'seo_description' => 'Bảng giá từng khung giờ của tất cả phòng homestay 365 Home Cần Thơ hôm nay, kèm khung giờ đang khuyến mãi. Đặt theo giờ, qua đêm, theo ngày, tự check-in.',
+            'seo_keywords' => 'bảng giá homestay cần thơ, giá phòng theo giờ cần thơ, homestay cần thơ giá rẻ, 365 home',
+            'og_type' => 'website',
+        ];
+
+        return view('bladethemev1::pages.bang-gia', [
+            'seoData' => $seoData,
+            'priceTable' => \Modules\BladeThemeV1\Support\CanThoPriceTable::get(),
+            'primaryColor' => $this->primaryColor,
+            'primaryColorRgb' => $this->primaryColorRgb,
+            'heavyPrimaryColor' => $this->heavyPrimaryColor,
+            'lightPrimaryColor' => $this->lightPrimaryColor,
+        ]);
+    }
+
+    // /uu-dai — voucher, mini game, ưu đãi ứng dụng + link bài đăng Facebook/Instagram/YouTube làm dẫn chứng.
+    // Trang "Điểm đặc biệt" của bộ sitelinks. Nội dung chương trình nằm ngay trong view (pages/uu-dai).
+    public function promotionsPage()
+    {
+        $seoData = [
+            'seo_title' => 'Ưu đãi 365 Home: voucher 200K, mini game, thẻ cào | 365 HOME',
+            'seo_description' => 'Ưu đãi khi đặt homestay 365 Home Cần Thơ: bộ voucher 200K khi đăng ký, voucher 50K với mã mời, sưu tầm mảnh ghép, thẻ cào sau khi trả phòng.',
+            'seo_keywords' => 'ưu đãi 365 home, voucher homestay cần thơ, mã giảm giá homestay, 365 home',
+            'og_type' => 'website',
+        ];
+
+        return view('bladethemev1::pages.uu-dai', [
+            'seoData' => $seoData,
+            'primaryColor' => $this->primaryColor,
+            'primaryColorRgb' => $this->primaryColorRgb,
+            'heavyPrimaryColor' => $this->heavyPrimaryColor,
+            'lightPrimaryColor' => $this->lightPrimaryColor,
+        ]);
+    }
+
     // /privacy — trang tĩnh riêng (trước đây là CMS Page id 62), cùng lý do với
     // paymentMethodsPage()/usageGuidePage() ở trên.
     public function privacyPolicyPage()

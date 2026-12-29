@@ -2,6 +2,7 @@
 
 namespace Modules\BladeThemeV1\Http\Controllers;
 
+use App\Models\ProvinceBranch;
 use Illuminate\Routing\Controller;
 use Modules\BladeThemeV1\Support\BranchBookConfig;
 use Modules\Menu\Entities\MenuItem;
@@ -46,7 +47,7 @@ class SitemapController extends Controller
         })->values();
 
         // Trang tĩnh + trang đích SEO (LandingPages) không nằm trong menu nhưng cần được index.
-        foreach (array_merge(['huong-dan-tu-check-in'], \Modules\BladeThemeV1\Support\LandingPages::slugs()) as $slug) {
+        foreach (array_merge(['huong-dan-tu-check-in', 'bang-gia', 'uu-dai'], \Modules\BladeThemeV1\Support\LandingPages::slugs()) as $slug) {
             $url = url('/' . $slug);
             if (! $pageUrls->contains('url', $url)) {
                 $pageUrls->push(['url' => $url, 'lastmod' => now()->startOfDay()->toAtomString()]);
@@ -84,6 +85,35 @@ class SitemapController extends Controller
             ->filter(fn ($room) => $room->url !== null)
             ->values();
 
+        // 3b. Trang khu vực /{type}/{location} (vd /homestay/can-tho) + trang chi nhánh /{type}/{location}/{slug}
+        // (vd /homestay/can-tho/254-xuan-thuy-an-binh-can-tho) — trước đây không có trong sitemap dù là trang
+        // chính (đang xếp hạng "homestay cần thơ", nằm trong sitelinks thương hiệu). Chỉ lấy chi nhánh đang hoạt
+        // động và xác định được loại hình + khu vực (resolveTypeAndLocationForBranch() null khi chưa có phòng)
+        // — cùng URL canonical mà trang chi nhánh / trang khu vực tự khai báo.
+        $areaPages = collect();
+        $branchPages = collect();
+        ProvinceBranch::where('status', true)
+            ->with('category')
+            ->get()
+            ->filter(fn ($pb) => $pb->category && $pb->category->status)
+            ->sortBy(fn ($pb) => $pb->category->sort_order)
+            ->each(function ($pb) use ($areaPages, $branchPages) {
+                $loc = BranchBookConfig::resolveTypeAndLocationForBranch($pb->category);
+                if (! $loc || empty($loc['type_url_slug']) || empty($loc['province_slug'])) {
+                    return;
+                }
+                $areaUrl = url('/' . $loc['type_url_slug'] . '/' . $loc['province_slug']);
+                if (! $areaPages->contains('url', $areaUrl)) {
+                    $areaPages->push(['url' => $areaUrl, 'lastmod' => now()->startOfDay()->toAtomString()]);
+                }
+                $branchPages->push([
+                    'url'     => $areaUrl . '/' . $pb->category->slug,
+                    'lastmod' => ($pb->category->updated_at ?? now()->startOfDay())->toAtomString(),
+                ]);
+            });
+        $areaPages = $areaPages->reject(fn ($p) => $pageUrls->contains('url', $p['url']))->values();
+        $branchPages = $branchPages->unique('url')->reject(fn ($p) => $pageUrls->contains('url', $p['url']))->values();
+
         // 4. Mẫu giao diện / dịch vụ (type = service)
         $templates = Product::where([
             'is_activated' => true,
@@ -94,7 +124,7 @@ class SitemapController extends Controller
             ->get();
 
         return response()
-            ->view('bladethemev1::sitemap', compact('pageUrls', 'posts', 'rooms', 'templates'))
+            ->view('bladethemev1::sitemap', compact('pageUrls', 'areaPages', 'branchPages', 'posts', 'rooms', 'templates'))
             ->header('Content-Type', 'application/xml; charset=utf-8');
     }
 
