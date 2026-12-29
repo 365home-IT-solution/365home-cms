@@ -34,6 +34,7 @@
 
             <div class="space-y-8">
                 @if (count($priceTable['branches']) > 0)
+                    @php($hasDailyPrice = collect($priceTable['branches'])->contains(fn ($b) => !empty($b['daily_from'])))
                     <section class="bg-white rounded-xl shadow-sm border border-gray-100 p-6 sm:p-8">
                         <h2 class="text-xl font-bold text-gray-900 mb-4">Giá theo chi nhánh</h2>
                         <div class="overflow-x-auto">
@@ -43,7 +44,7 @@
                                         <th class="text-left p-3">Chi nhánh</th>
                                         <th class="text-right p-3">Theo giờ từ</th>
                                         <th class="text-right p-3">Qua đêm từ</th>
-                                        <th class="text-right p-3">Theo ngày từ</th>
+                                        @if ($hasDailyPrice)<th class="text-right p-3">Theo ngày từ</th>@endif
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -52,7 +53,7 @@
                                             <td class="p-3"><a href="#chi-nhanh-{{ $loop->iteration }}" class="font-medium text-gray-900 hover:underline">{{ $summary['name'] }}</a></td>
                                             <td class="p-3 text-right">{{ \Modules\BladeThemeV1\Support\CanThoPriceTable::vnd($summary['hourly_from']) ?: '—' }}</td>
                                             <td class="p-3 text-right">{{ \Modules\BladeThemeV1\Support\CanThoPriceTable::vnd($summary['overnight_from']) ?: '—' }}</td>
-                                            <td class="p-3 text-right">{{ \Modules\BladeThemeV1\Support\CanThoPriceTable::vnd($summary['daily_from']) ?: '—' }}</td>
+                                            @if ($hasDailyPrice)<td class="p-3 text-right">{{ \Modules\BladeThemeV1\Support\CanThoPriceTable::vnd($summary['daily_from']) ?: '—' }}</td>@endif
                                         </tr>
                                     @endforeach
                                 </tbody>
@@ -90,7 +91,7 @@
                                                     @foreach ($room['slots'] as $slot)
                                                         <tr class="border-t border-gray-100">
                                                             <td class="py-2 pr-2 text-gray-700">
-                                                                {{ $slot['label'] }}@if ($slot['overnight']) <span class="text-xs text-gray-500">(qua đêm)</span>@endif
+                                                                {{ $slot['label'] }}@if ($slot['overnight'] && ! str_contains(mb_strtolower($slot['label']), 'đêm')) <span class="text-xs text-gray-500">(qua đêm)</span>@endif
                                                                 @if ($slot['promo'])
                                                                     <span class="block text-xs font-semibold" style="color:#dc2626;">{{ $slot['promo'] }}</span>
                                                                 @endif

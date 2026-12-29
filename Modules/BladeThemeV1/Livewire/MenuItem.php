@@ -29,7 +29,9 @@ class MenuItem extends Component
         $this->loop = $loop;
         $this->navStyle = $navStyle;
 
-        $this->navUppercase = $navUppercase ? 'uppercase': 'lowercase';
+        // Không bật in hoa thì giữ nguyên chữ như tiêu đề đặt trong CMS ("Tra cứu đơn đặt phòng", "Bảng giá"...) —
+        // trước đây ép 'lowercase' khiến menu header hiện toàn chữ thường.
+        $this->navUppercase = $navUppercase ? 'uppercase' : '';
 
         $this->sizeClassess = match($navSize) {
             'xs' => 'text-xs',
