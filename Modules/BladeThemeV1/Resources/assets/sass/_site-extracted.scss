@@ -2741,6 +2741,126 @@ html {
     transform: scale(1.1);
 }
 
+/* Chấm đỏ trên icon Ưu đãi — kéo mắt khách về trang ưu đãi. */
+.nav-icon-1 {
+    position: relative;
+}
+
+.nav-hot-dot {
+    position: absolute;
+    top: -2px;
+    right: -5px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #ef4444;
+    border: 2px solid #fff;
+}
+
+/* Nút "Menu" (3 gạch): bảng trượt từ dưới lên, nằm ngay trên thanh điều hướng.
+   .bottom-navigation-1 có z-index nên tạo stacking context riêng — nền mờ (z-index: -1) vẫn
+   phủ lên trang nhưng nằm dưới thanh + bảng menu. */
+.bn-menu-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background: rgba(17, 24, 39, 0.45);
+}
+
+.bn-menu-sheet {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 100%;
+    background: #fff;
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.12);
+    padding: 8px 16px 8px;
+}
+
+.bn-menu-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 0 8px;
+}
+
+.bn-menu-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: #111827;
+}
+
+.bn-menu-close {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border: none;
+    border-radius: 50%;
+    background: #f3f4f6;
+    color: #374151;
+    cursor: pointer;
+}
+
+.bn-menu-close svg {
+    width: 18px;
+    height: 18px;
+}
+
+.bn-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 4px;
+    border-top: 1px solid #f1f1f1;
+    color: #111827;
+    text-decoration: none;
+    font-size: 15px;
+    font-weight: 500;
+}
+
+.bn-menu-item.active {
+    color: var(--color-primary);
+}
+
+.bn-menu-icon {
+    width: 22px;
+    height: 22px;
+    flex-shrink: 0;
+    color: #6B7280;
+}
+
+.bn-menu-item.active .bn-menu-icon {
+    color: var(--color-primary);
+}
+
+.bn-menu-label {
+    flex: 1;
+}
+
+.bn-menu-chevron {
+    width: 16px;
+    height: 16px;
+    color: #9CA3AF;
+}
+
+.bn-menu-enter,
+.bn-menu-leave {
+    transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+.bn-menu-enter-start {
+    transform: translateY(16px);
+    opacity: 0;
+}
+
+.bn-menu-enter-end {
+    transform: translateY(0);
+    opacity: 1;
+}
+
 /* bottom-sidebar renders once globally (via layouts/master.blade.php), so the plain body{}
    selector below is intentional — it always refers to the one real page <body>, not a scoping
    leak. */
