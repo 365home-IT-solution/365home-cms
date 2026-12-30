@@ -20,7 +20,12 @@
         .row dd { margin:0; font-weight:600; text-align:right; word-break:break-word; }
         .amount { font-size:1.35rem; color:var(--brand); }
         button.copy { margin-left:8px; border:1px solid var(--line); background:#fff; border-radius:8px; padding:2px 10px; font-size:.8rem; cursor:pointer; }
-        .note { margin:16px 0 0; padding:10px 12px; background:#fff7ed; border:1px solid #fed7aa; border-radius:10px; font-size:.86rem; color:#9a3412; }
+        .note { margin:0 0 16px; padding:14px 16px; background:#fef3c7; border:2px solid #f59e0b; border-radius:12px; color:#78350f; }
+        .note-title { display:block; margin:0 0 6px; font-size:1.1rem; font-weight:800; color:#b45309; text-transform:uppercase; }
+        .note p { margin:0; font-size:1rem; line-height:1.45; }
+        .note ul { margin:6px 0 0; padding-left:20px; font-size:1rem; }
+        .note li { margin:2px 0; }
+        .note b { color:#7c2d12; }
         .state { text-align:center; padding:28px 8px; }
         .state strong { display:block; font-size:1.2rem; margin-bottom:6px; }
         .ok strong { color:var(--ok); } .bad strong { color:var(--bad); }
@@ -37,6 +42,14 @@
     <div class="card" id="pay" @if ($payment['status'] !== 'pending') hidden @endif>
         <h1>Thanh toán đơn #{{ $payment['order_code'] }}</h1>
         <p class="sub">@if (($payment['provider'] ?? null) === 'manual')Quét mã QR bằng ứng dụng ngân hàng. Sau khi chuyển khoản, chủ nhà sẽ xác nhận đã nhận tiền và đơn được xác nhận ngay sau đó.@else Quét mã QR bằng ứng dụng ngân hàng. Đơn được xác nhận tự động sau khi chuyển khoản thành công.@endif</p>
+        <div class="note" role="alert">
+            <span class="note-title">⚠ Lưu ý khi chuyển khoản</span>
+            <p>Phải giữ nguyên <b>số tiền</b> và <b>nội dung chuyển khoản</b>. Sai hoặc thiếu một trong hai thì @if (($payment['provider'] ?? null) === 'manual')chủ nhà khó đối chiếu được khoản chuyển @else hệ thống không tự xác nhận được đơn @endif.</p>
+            <ul>
+                <li>Số tiền: <b>{{ number_format($payment['amount'], 0, ',', '.') }} ₫</b></li>
+                <li>Nội dung: <b>{{ $payment['transfer_content'] }}</b> — không sửa, không xoá</li>
+            </ul>
+        </div>
         <img class="qr" src="{{ $payment['qr_url'] }}" alt="Mã QR chuyển khoản">
         <dl>
             <div class="row"><dt>Số tiền</dt><dd class="amount">{{ number_format($payment['amount'], 0, ',', '.') }} ₫</dd></div>
@@ -45,7 +58,6 @@
             <div class="row"><dt>Chủ tài khoản</dt><dd>{{ $payment['bank']['account_holder'] }}</dd></div>
             <div class="row"><dt>Nội dung</dt><dd><span id="code">{{ $payment['transfer_content'] }}</span><button class="copy" type="button" onclick="navigator.clipboard && navigator.clipboard.writeText(document.getElementById('code').textContent)">Chép</button></dd></div>
         </dl>
-        <p class="note">Giữ nguyên <b>số tiền</b> và <b>nội dung chuyển khoản</b> ở trên. Sai một trong hai thì @if (($payment['provider'] ?? null) === 'manual')chủ nhà khó đối chiếu được khoản chuyển @else hệ thống không tự xác nhận được đơn @endif.</p>
         @if (($payment['provider'] ?? null) === 'manual')
             <button class="claim" type="button" id="claim" @if (! empty($payment['customer_claimed_at'])) hidden @endif>Tôi đã chuyển khoản</button>
             <div class="claimed" id="claimed" @if (empty($payment['customer_claimed_at'])) hidden @endif>Đã báo chủ nhà. Đơn sẽ được xác nhận ngay khi chủ nhà kiểm tra thấy tiền về.</div>

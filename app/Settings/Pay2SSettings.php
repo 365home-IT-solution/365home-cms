@@ -37,6 +37,10 @@ class Pay2SSettings extends Settings
 
     public ?string $platform_webhook_token;
 
+    // Khách chuyển khoản mà nội dung KHÔNG có mã thanh toán: bật = tự xác nhận khi chỉ có đúng MỘT yêu cầu đang chờ cùng tài khoản, cùng số tiền, đúng khung thời gian.
+    // null / false = không tự xác nhận (giao dịch vẫn được ghi lại để admin gán tay).
+    public ?bool $auto_match_amount;
+
     public static function group(): string
     {
         return 'pay2s';

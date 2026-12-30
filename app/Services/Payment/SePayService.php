@@ -403,9 +403,32 @@ class SePayService
             return ['status' => 'ignored', 'reason' => null, 'order' => null];
         }
 
+        // Pay2S: nội dung chuyển khoản KHÔNG có mã thanh toán (khách gõ tay / app ngân hàng tự sinh nội dung). Tìm yêu cầu đang chờ cùng tài khoản + số tiền:
+        // đúng một yêu cầu (và công tắc "tự khớp" bật) → coi như khách đã ghi đúng mã của yêu cầu đó; còn lại ghi "Bị từ chối" kèm gợi ý để admin gán tay.
+        $autoMatched = false;
+        $hint = null;
+
+        if ($code === null && $provider === PartnerSePayAccount::PROVIDER_PAY2S && $account && ($account->provider ?: PartnerSePayAccount::PROVIDER_SEPAY) === $provider) {
+            $at = $this->incomingTime($raw);
+            $strict = $this->amountCandidates($account, $amount, $at, true);
+
+            if ($strict->count() === 1 && Pay2SConfig::autoMatchByAmount()) {
+                $code = (int) $strict->first()->code;
+                $autoMatched = true;
+                $raw['match'] = 'amount_time';
+                Log::notice('Pay2S: giao dịch không có mã, tự khớp theo số tiền + thời gian', ['sepay_id' => $payload['id'], 'amount' => $amount, 'link_id' => $strict->first()->id, 'order_id' => $strict->first()->order_id]);
+            } else {
+                $hint = $this->unmatchedHint($this->amountCandidates($account, $amount, $at, false), $strict->count() === 1);
+            }
+        }
+
         $link = $code ? SePayPaymentLink::query()->where('code', $code)->first() : null;
         $order = $link ? Order::withoutGlobalScopes()->with('items')->find($link->order_id) : null;
         $failure = $this->validatePayment($account, $link, $order, $amount, $provider);
+
+        if ($failure && ! $autoMatched && $hint) {
+            $failure = $hint;
+        }
 
         try {
             $transaction = SePayTransaction::query()->create([
@@ -449,6 +472,146 @@ class SePayService
     }
 
     /**
+     * Lúc tiền về của 1 giao dịch. Kéo từ API Pay2S: giờ trong dữ liệu là UTC (lệch đúng 7 tiếng so với giờ Việt Nam của ứng dụng — đã đối chiếu với giờ tạo đơn),
+     * đổi sang múi giờ ứng dụng. Webhook / nguồn khác: giao dịch vừa xảy ra nên dùng giờ nhận (định dạng giờ của webhook chưa được xác minh).
+     */
+    public function incomingTime(array $raw): Carbon
+    {
+        if (($raw['source'] ?? null) === 'pay2s_api' && ! empty($raw['transaction_date'])) {
+            try {
+                return Carbon::parse((string) $raw['transaction_date'], 'UTC')->setTimezone((string) config('app.timezone'));
+            } catch (\Throwable) {
+                // Định dạng lạ: dùng giờ nhận.
+            }
+        }
+
+        return now();
+    }
+
+    /**
+     * Các yêu cầu thanh toán có thể là của khoản tiền này (khách ghi sai nội dung): cùng tài khoản nhận (yêu cầu của 365home không gắn tài khoản đối tác), cùng số tiền.
+     * $strict = true: chỉ yêu cầu ĐANG CHỜ, tạo trước lúc tiền về và chưa quá hạn (cộng khoảng chờ pay2s.auto_match_grace_minutes) — dùng để tự xác nhận.
+     * $strict = false: thêm yêu cầu vừa bị huỷ/hết hạn trong 24 giờ trước — chỉ để ghi gợi ý cho admin đối soát.
+     *
+     * @return \Illuminate\Support\Collection<int, SePayPaymentLink>
+     */
+    public function amountCandidates(PartnerSePayAccount $account, int $amount, Carbon $at, bool $strict): \Illuminate\Support\Collection
+    {
+        if ($amount <= 0) {
+            return collect();
+        }
+
+        $query = SePayPaymentLink::query()->where('amount', $amount)
+            ->when($account->isPlatform(), fn ($q) => $q->whereNull('partner_sepay_account_id'), fn ($q) => $q->where('partner_sepay_account_id', $account->id))
+            ->where('created_at', '<=', $at->copy()->addMinutes(2));
+
+        if ($strict) {
+            $grace = max(0, (int) config('pay2s.auto_match_grace_minutes', 3));
+            $query->where('status', SePayPaymentLink::PENDING)->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>=', $at->copy()->subMinutes($grace)));
+        } else {
+            $query->whereIn('status', [SePayPaymentLink::PENDING, SePayPaymentLink::CANCELLED])->where('created_at', '>=', $at->copy()->subDay());
+        }
+
+        return $query->orderBy('id')->get();
+    }
+
+    /** Có yêu cầu nào để đối soát khoản tiền này không (giao dịch không có mã) — bước lọc của Pay2SService::pull để không bỏ sót giao dịch đáng ghi lại. */
+    public function hasAmountCandidates(array $payload, array $raw): bool
+    {
+        $account = $this->findAccount((string) ($payload['accountNumber'] ?? ''), (string) ($payload['subAccount'] ?? ''));
+
+        return $account !== null && ($account->provider ?: PartnerSePayAccount::PROVIDER_SEPAY) === PartnerSePayAccount::PROVIDER_PAY2S
+            && $this->amountCandidates($account, (int) ($payload['transferAmount'] ?? 0), $this->incomingTime($raw), false)->isNotEmpty();
+    }
+
+    /** Lý do ghi ở "Bị từ chối" khi nội dung không có mã nhưng có yêu cầu cùng số tiền: nêu các đơn để admin gán tay. */
+    private function unmatchedHint(\Illuminate\Support\Collection $candidates, bool $uniqueStrict): ?string
+    {
+        if ($candidates->isEmpty()) {
+            return null;
+        }
+
+        $codes = Order::withoutGlobalScopes()->whereIn('id', $candidates->pluck('order_id'))->pluck('order_code', 'id');
+        $list = $candidates->map(fn (SePayPaymentLink $l) => '#' . ($codes[$l->order_id] ?? $l->order_id) . ' (' . $l->status . ')')->implode(', ');
+
+        return 'Nội dung chuyển khoản không có mã thanh toán — có ' . $candidates->count() . ' yêu cầu cùng số tiền: ' . $list . '. '
+            . ($uniqueStrict ? 'Chỉ có một yêu cầu phù hợp nhưng công tắc "Tự xác nhận theo số tiền" đang tắt. ' : '')
+            . 'Đối soát / gán vào đơn ở CMS → Giao dịch SePay / Pay2S.';
+    }
+
+    /**
+     * Yêu cầu thanh toán admin có thể gán cho 1 giao dịch "Bị từ chối" chưa gắn đơn (khách ghi sai nội dung): đang chờ, còn hạn, cùng tài khoản nhận, cùng số tiền.
+     * Đơn đã hết hạn / bị huỷ không nằm trong danh sách — đơn đó phải xác nhận thủ công ở màn sửa đơn (phòng có thể đã được nhả cho khách khác).
+     *
+     * @return \Illuminate\Support\Collection<int, SePayPaymentLink>
+     */
+    public function assignableLinks(SePayTransaction $tx): \Illuminate\Support\Collection
+    {
+        if ($tx->status !== 'rejected' || $tx->order_id || (int) $tx->amount <= 0) {
+            return collect();
+        }
+
+        $account = $tx->partner_sepay_account_id ? $tx->account : Pay2SConfig::platformAccount(false);
+
+        if (! $account) {
+            return collect();
+        }
+
+        return SePayPaymentLink::query()->with('order')->where('amount', (int) $tx->amount)->where('status', SePayPaymentLink::PENDING)
+            ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+            ->when($account->isPlatform(), fn ($q) => $q->whereNull('partner_sepay_account_id'), fn ($q) => $q->where('partner_sepay_account_id', $account->id))
+            ->orderByDesc('id')->get();
+    }
+
+    /**
+     * Admin gán 1 giao dịch "Bị từ chối" (khách ghi sai nội dung) vào yêu cầu thanh toán → xác nhận đơn như khi tiền về đúng mã. Mọi kiểm tra trạng thái đơn
+     * chạy lại trong khoá; không hợp lệ thì hoàn tác hết, giao dịch giữ nguyên "Bị từ chối".
+     *
+     * @return array{status: string, reason: ?string, order: ?Order}  status: processed | rejected | failed
+     */
+    public function assignTransaction(SePayTransaction $tx, SePayPaymentLink $link, ?string $assignedBy = null): array
+    {
+        if (! $this->assignableLinks($tx)->contains('id', $link->id)) {
+            return ['status' => 'rejected', 'reason' => 'Yêu cầu thanh toán không còn phù hợp với giao dịch này (đã trả, đã huỷ, hết hạn hoặc khác số tiền / tài khoản).', 'order' => null];
+        }
+
+        $order = Order::withoutGlobalScopes()->with('items')->find($link->order_id);
+
+        if (! $order) {
+            return ['status' => 'rejected', 'reason' => 'Không tìm thấy đơn của yêu cầu thanh toán.', 'order' => null];
+        }
+
+        try {
+            DB::transaction(function () use ($tx, $link, $order, $assignedBy): void {
+                $locked = SePayTransaction::query()->lockForUpdate()->findOrFail($tx->id);
+
+                if ($locked->status !== 'rejected' || $locked->order_id) {
+                    throw new \DomainException('Giao dịch này đã được xử lý.');
+                }
+
+                $locked->update([
+                    'order_id' => $order->id, 'payment_code' => $link->paymentCode(), 'status' => 'received',
+                    'payload' => array_merge((array) $locked->payload, ['match' => 'manual', 'assigned_by' => $assignedBy, 'assigned_at' => now()->toIso8601String()]),
+                ]);
+
+                if ($rejected = $this->applyVerifiedPayment($locked, $link, $order)) {
+                    throw new \DomainException($rejected);
+                }
+            });
+        } catch (\DomainException $e) {
+            return ['status' => 'rejected', 'reason' => $e->getMessage(), 'order' => $order];
+        } catch (\Throwable $e) {
+            Log::error('Gán giao dịch vào đơn lỗi', ['transaction_id' => $tx->id, 'link_id' => $link->id, 'error' => $e->getMessage()]);
+
+            return ['status' => 'failed', 'reason' => $e->getMessage(), 'order' => $order];
+        }
+
+        Log::notice('Admin gán giao dịch vào đơn', ['transaction_id' => $tx->id, 'link_id' => $link->id, 'order_id' => $order->id, 'by' => $assignedBy]);
+
+        return ['status' => 'processed', 'reason' => null, 'order' => $order->fresh()];
+    }
+
+    /**
      * Trong khoá: kiểm tra lại trạng thái, xác nhận đơn rồi đánh dấu yêu cầu thanh toán đã trả. Trả lý do từ chối (null = đã xác nhận).
      * Kiểm tra lại trong khoá để 2 xác nhận cùng lúc (webhook + kéo API, hoặc bấm 2 lần) chỉ 1 cái được xử lý.
      */
@@ -463,9 +626,14 @@ class SePayService
             return $recheck;
         }
 
-        if (! app(PaymentController::class)->processVerifiedSePayLink($locked, (string) $this->kindOf($locked, $lockedLink))) {
+        $replacement = $lockedLink->status === SePayPaymentLink::CANCELLED ? $this->supersededBy($locked, $lockedLink) : null;
+
+        if (! app(PaymentController::class)->processVerifiedSePayLink($locked, (string) $this->effectiveKind($locked, $lockedLink))) {
             throw new RuntimeException('Không cập nhật được đơn sau khi nhận tiền (xem log).');
         }
+
+        // Khách trả vào mã cũ: huỷ mã thay thế để không còn hiện QR / nhận tiền lần hai cho cùng khoản.
+        $replacement?->update(['status' => SePayPaymentLink::CANCELLED]);
 
         $lockedLink->update(['status' => SePayPaymentLink::PAID, 'paid_at' => now(), 'sepay_transaction_id' => $transaction->id]);
         $transaction->update(['status' => 'processed', 'failure_reason' => null]);
@@ -660,17 +828,62 @@ class SePayService
         return $this->validateState($link, $order);
     }
 
+    /**
+     * Mã VỪA bị huỷ vì được thay bằng mã mới (app tạo lại QR khi khách thoát ra rồi vào lại): trả yêu cầu mới đang chờ cùng đơn, cùng số tiền, tạo sau mã cũ.
+     * Pay2S báo tiền chậm nên khách có thể chuyển vào mã cũ đúng lúc mã mới được tạo — khi đó vẫn xác nhận đơn thay vì từ chối.
+     * Null (không nhận) khi: mã cũ bị huỷ đã lâu (config sepay.cancelled_grace_minutes, mặc định 30 phút), không có mã thay thế đang chờ (đơn hết hạn/huỷ), hoặc số tiền mới
+     * khác số tiền cũ (đơn đổi giá — khách trả theo giá cũ thì đối soát tay).
+     */
+    private function supersededBy(Order $order, SePayPaymentLink $link): ?SePayPaymentLink
+    {
+        if ($link->status !== SePayPaymentLink::CANCELLED || ! $link->updated_at || $link->updated_at->lt(now()->subMinutes((int) config('sepay.cancelled_grace_minutes', 30)))) {
+            return null;
+        }
+
+        return SePayPaymentLink::query()->where('order_id', $order->id)->where('status', SePayPaymentLink::PENDING)
+            ->where('id', '>', $link->id)->where('amount', (int) $link->amount)->latest('id')->first();
+    }
+
+    /**
+     * Yêu cầu thanh toán đầu của đơn còn dùng được (đang chờ, còn hạn, đúng số tiền hiện tại): "tạo lại link" khi khách vào lại trang thì dùng lại mã này
+     * thay vì huỷ rồi tạo mã mới — khách đã chuyển vào mã này (Pay2S báo chậm) thì đơn vẫn được xác nhận.
+     */
+    public function reusablePendingLink(Order $order): ?SePayPaymentLink
+    {
+        if (! $this->usesSePay($order)) {
+            return null;
+        }
+
+        return SePayPaymentLink::query()->where('order_id', $order->id)->where('status', SePayPaymentLink::PENDING)
+            ->whereIn('ref_code', array_filter([(int) $order->order_code, (int) $order->current_payos_code]))
+            ->where('amount', (int) $order->full_amount)
+            ->where('expires_at', '>', now()->addMinute())->latest('id')->first();
+    }
+
+    /** Loại khoản thu của yêu cầu; mã cũ vừa bị thay thì lấy theo mã thay thế (mã cũ không còn khớp cột mã của đơn). */
+    private function effectiveKind(Order $order, SePayPaymentLink $link): ?string
+    {
+        $kind = $this->kindOf($order, $link);
+
+        if ($kind === null && ($replacement = $this->supersededBy($order, $link))) {
+            return $this->kindOf($order, $replacement);
+        }
+
+        return $kind;
+    }
+
     /** Trạng thái yêu cầu thanh toán + đơn có còn cho phép nhận khoản này không. null = hợp lệ. */
     private function validateState(SePayPaymentLink $link, Order $order): ?string
     {
         if ($link->status === SePayPaymentLink::PAID) {
             return 'Yêu cầu thanh toán này đã được thanh toán trước đó (chuyển trùng) — cần hoàn tiền thủ công.';
         }
-        if ($link->status === SePayPaymentLink::CANCELLED) {
+        // Mã vừa bị thay bằng mã mới (khách vào lại trang, app tạo lại QR) trong lúc tiền đang về: vẫn nhận nếu có mã thay thế cùng số tiền (xem supersededBy()).
+        if ($link->status === SePayPaymentLink::CANCELLED && ! $this->supersededBy($order, $link)) {
             return 'Yêu cầu thanh toán đã bị huỷ (đơn đổi giá hoặc tạo lại mã) — đối soát/hoàn tiền thủ công.';
         }
 
-        $kind = $this->kindOf($order, $link);
+        $kind = $this->effectiveKind($order, $link);
         $status = (string) $order->status;
 
         return match ($kind) {

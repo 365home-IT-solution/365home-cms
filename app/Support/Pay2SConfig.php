@@ -10,7 +10,7 @@ use App\Settings\Pay2SSettings;
  */
 class Pay2SConfig
 {
-    private const CMS_KEYS = ['enabled', 'api_token', 'partner_access_key', 'partner_secret_key', 'partner_api_url', 'partner_parent_origin', 'default_gateway'];
+    private const CMS_KEYS = ['enabled', 'api_token', 'partner_access_key', 'partner_secret_key', 'partner_api_url', 'partner_parent_origin', 'default_gateway', 'auto_match_amount'];
 
     public static function get(string $key, mixed $default = null): mixed
     {
@@ -28,6 +28,12 @@ class Pay2SConfig
     public static function enabled(): bool
     {
         return (bool) self::get('enabled', true);
+    }
+
+    /** Tự xác nhận giao dịch không có mã thanh toán khi chỉ có đúng 1 yêu cầu phù hợp (số tiền + tài khoản + thời gian)? Mặc định tắt. */
+    public static function autoMatchByAmount(): bool
+    {
+        return (bool) self::get('auto_match_amount', false);
     }
 
     /** Cổng chuyển khoản mặc định của khoản thu MỚI: 'pay2s' hoặc 'payos' (giá trị lạ/trống = payos). */

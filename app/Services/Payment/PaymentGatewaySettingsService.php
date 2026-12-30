@@ -48,13 +48,15 @@ class PaymentGatewaySettingsService
 
             // Cổng chuyển khoản mặc định + tài khoản ngân hàng Pay2S của 365home (nhận các khoản 365 thu hộ). Token webhook của tài khoản này để trống = giữ nguyên.
             $data['default_gateway'] = in_array($data['default_gateway'] ?? null, ['payos', 'pay2s'], true) ? $data['default_gateway'] : null;
+            // Công tắc tự khớp theo số tiền (khách ghi sai nội dung): không gửi / null = giữ nguyên giá trị đang lưu.
+            $data['auto_match_amount'] = array_key_exists('auto_match_amount', $data) && $data['auto_match_amount'] !== null ? (bool) $data['auto_match_amount'] : $current->auto_match_amount;
             $data['platform_webhook_token'] = filled($data['platform_webhook_token'] ?? null) ? trim((string) $data['platform_webhook_token']) : $current->platform_webhook_token;
             foreach (['platform_bank_code', 'platform_bank_bin', 'platform_account_number', 'platform_account_holder'] as $key) {
                 $data[$key] = filled($data[$key] ?? null) ? trim((string) $data[$key]) : null;
             }
 
             return array_intersect_key($data, array_flip(['enabled', 'api_token', 'partner_access_key', 'partner_secret_key', 'partner_api_url', 'partner_parent_origin',
-                'default_gateway', 'platform_bank_code', 'platform_bank_bin', 'platform_account_number', 'platform_account_holder', 'platform_webhook_token']));
+                'default_gateway', 'platform_bank_code', 'platform_bank_bin', 'platform_account_number', 'platform_account_holder', 'platform_webhook_token', 'auto_match_amount']));
         }
 
         $data['webhook_secret'] = filled($data['webhook_secret'] ?? null) ? trim((string) $data['webhook_secret']) : $current->webhook_secret;
@@ -93,6 +95,7 @@ class PaymentGatewaySettingsService
                 $data[$key] = array_key_exists($key, $input) ? $input[$key] : $settings->{$key};
             }
             $data['platform_webhook_token'] = $input['platform_webhook_token'] ?? null;
+            $data['auto_match_amount'] = array_key_exists('auto_match_amount', $input) ? $input['auto_match_amount'] : null;
         }
 
         if ($provider === PartnerSePayAccount::PROVIDER_SEPAY) {
@@ -162,6 +165,8 @@ class PaymentGatewaySettingsService
             'can_link_bank' => app(\App\Services\Payment\Pay2SBankHubService::class)->configured(),
             // Cổng chuyển khoản mặc định của khoản thu mới (payos | pay2s) và tài khoản Pay2S của 365home nhận các khoản 365 thu hộ.
             'default_gateway' => ['value' => Pay2SConfig::gateway(), 'source' => Pay2SConfig::source('default_gateway')],
+            // Khách ghi sai nội dung chuyển khoản: tự xác nhận khi chỉ có đúng một yêu cầu đang chờ phù hợp (số tiền + tài khoản + thời gian).
+            'auto_match_amount' => ['value' => Pay2SConfig::autoMatchByAmount(), 'source' => Pay2SConfig::source('auto_match_amount')],
             'collecting_via_pay2s' => Pay2SConfig::collectsViaPay2S() && Pay2SConfig::platformAccount() !== null,
             'platform_account' => $this->platformAccountStatus(),
             'accounts' => $this->accountCounts(PartnerSePayAccount::PROVIDER_PAY2S),

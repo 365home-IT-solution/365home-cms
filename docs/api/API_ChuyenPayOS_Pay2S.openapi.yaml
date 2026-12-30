@@ -82,7 +82,8 @@ info:
     - **Không có API liệt kê đối tác / chi nhánh còn PayOS riêng** (lệnh `payment:pay2s-readiness` chỉ chạy trên máy chủ, chỉ đọc).
     - Cổng khách thuê MiniHouse (portal): nhãn nút `open_label` luôn là "Mở trang thanh toán PayOS" kể cả khi toà dùng Pay2S (nhãn do app tự đặt, nên bỏ qua `open_label` và dùng `open_url`).
     - Toà MiniHouse chọn `payment_method = pay2s` nhưng **thiếu** thông tin ngân hàng chủ toà (`owner_bank_*`) hoặc `pay2s_webhook_token` thì cài đặt không có hiệu lực (`pay2s_configured = false`) và hệ thống rơi về tài khoản 365 nếu 365 đang thu qua Pay2S. API lưu toà **không báo lỗi** trường hợp thiếu này — app nên tự kiểm tra `pay2s_configured` sau khi lưu.
-    - Cấu hình toà `PUT /admin/minihouse/buildings/{id}` chỉ ghi các trường có trong tài liệu này; các trường khác của toà không thuộc phạm vi module.
+    - API toà nhà `POST /admin/minihouse/buildings` và `PUT /admin/minihouse/buildings/{id}` còn nhận nhiều trường khác của toà (tên, địa chỉ, giá điện nước, chủ toà, PayOS/MoMo/VNPay riêng...). File này chỉ mô tả các trường liên quan Pay2S; các trường còn lại không thuộc phạm vi module.
+    - Cổng khách thuê (portal) chỉ tạo QR PayOS/Pay2S khi toà có kênh riêng đang hiệu lực (PayOS riêng đủ khoá hoặc Pay2S riêng đủ thông tin). Toà không có kênh riêng thì portal trả 422 dù 365 đang thu qua Pay2S (khác với API nhân viên tạo QR, vốn rơi về tài khoản 365).
 servers:
   - url: https://365home.vn/api
     description: Production
@@ -113,19 +114,49 @@ components:
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
-          example: { message: Unauthenticated. }
+          example: { message: "Unauthenticated." }
     Forbidden:
-      description: Không đủ quyền với endpoint này.
+      description: Không đủ quyền với endpoint này (thông báo cụ thể ghi ở phần mô tả endpoint).
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
-          example: { message: Chỉ Super Admin được xem hoặc sửa cấu hình cổng thanh toán. }
+          example: { message: "Forbidden" }
+    ForbiddenGateway:
+      description: Không phải Super Admin.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { message: "Chỉ Super Admin được xem hoặc sửa cấu hình cổng thanh toán." }
+    ForbiddenCollection:
+      description: Không phải Super Admin.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { message: "Chỉ Super Admin được tạo hoặc xem mã thu tiền." }
+    ForbiddenTransactions:
+      description: Không phải Super Admin.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { message: "Chỉ Super Admin được xem giao dịch SePay / Pay2S." }
+    ForbiddenEscrow:
+      description: Không phải chủ đối tác đó hoặc Super Admin (tài khoản khác đối tác trả 403 không kèm thông báo riêng).
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { message: "Chỉ chủ đối tác được thao tác với ký quỹ." }
+    ForbiddenSettlement:
+      description: Không phải chủ đối tác đó hoặc Super Admin (tài khoản khác đối tác trả 403 không kèm thông báo riêng).
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { message: "Chỉ chủ đối tác được thao tác với đối soát." }
     NotFound:
       description: Không tìm thấy.
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
-          example: { message: Not Found. }
+          example: { message: "Not Found." }
     ValidationError:
       description: Dữ liệu không hợp lệ.
       content:
@@ -207,6 +238,12 @@ components:
           properties:
             value: { type: string, enum: [payos, pay2s], description: "Cổng đang chọn cho khoản thu mới" }
             source: { type: string, enum: [cms, env, none] }
+        auto_match_amount:
+          type: object
+          description: "Công tắc tự xác nhận theo số tiền khi khách ghi sai nội dung chuyển khoản (không có mã DH…). Mặc định tắt."
+          properties:
+            value: { type: boolean, description: "true = tự xác nhận khi chỉ có đúng MỘT yêu cầu đang chờ cùng tài khoản, cùng số tiền, tạo trước lúc tiền về và chưa quá hạn" }
+            source: { type: string, enum: [cms, env, none] }
         collecting_via_pay2s:
           type: boolean
           description: "true = khoản thu mới của 365 đang THỰC SỰ đi qua Pay2S (đã chọn cổng pay2s + Pay2S bật + đã khai báo tài khoản 365)"
@@ -236,6 +273,7 @@ components:
         platform_account_number: { type: string, maxLength: 50, nullable: true, example: "0123456789" }
         platform_account_holder: { type: string, maxLength: 255, nullable: true, example: CONG TY 365HOME }
         platform_webhook_token: { type: string, maxLength: 1000, nullable: true, description: "Token Pay2S sinh cho webhook của tài khoản 365 (lưu mã hoá, không trả lại)" }
+        auto_match_amount: { type: boolean, nullable: true, description: "Bật/tắt tự xác nhận theo số tiền khi khách ghi sai nội dung chuyển khoản. Không gửi / null = giữ nguyên giá trị đang lưu." }
     PaymentCollection:
       type: object
       description: Khoản thu tiền độc lập do admin tạo (không gắn đơn nào).
@@ -344,14 +382,14 @@ components:
           enum: [vietqr, payos, pay2s, momo, vnpay]
           description: |
             Cách thu tiền hoá đơn của toà. `pay2s` = thu thẳng vào tài khoản ngân hàng của chủ toà (owner_bank_*), tự xác nhận qua webhook Pay2S. Đổi qua lại `payos` ⇄ `pay2s` bất cứ lúc nào (khi tạo QR Pay2S, hoá đơn giữ mã đang có).
-            `pay2s` chỉ CÓ HIỆU LỰC khi đủ owner_bank_bin + owner_bank_account_number + pay2s_webhook_token.
+            `pay2s` chỉ CÓ HIỆU LỰC khi đủ owner_bank_bin + owner_bank_account_number + pay2s_webhook_token. `owner_bank_account_holder` chỉ để hiển thị, không bắt buộc.
         owner_bank_bin: { type: string, maxLength: 20, nullable: true, example: "970415" }
         owner_bank_account_number: { type: string, maxLength: 50, nullable: true, example: "7700445566" }
         owner_bank_account_holder: { type: string, maxLength: 255, nullable: true, example: NGUYEN VAN CHU }
         pay2s_webhook_token: { type: string, maxLength: 255, nullable: true, description: "Token webhook Pay2S của tài khoản ngân hàng chủ toà. Lưu mã hoá, không trả lại." }
     Pay2SWebhookTransaction:
       type: object
-      description: Một giao dịch trong body webhook Pay2S. Hệ thống chỉ xử lý giao dịch tiền vào (transferType = IN) có id > 0.
+      description: Một giao dịch trong body webhook Pay2S. Hệ thống chỉ xử lý giao dịch tiền vào (transferType = IN) có id > 0; giao dịch thiếu các trường này bị bỏ qua êm (không báo lỗi 422 cho từng giao dịch).
       required: [id, transferType, transferAmount, accountNumber]
       properties:
         id: { type: integer, example: 920000001, description: "Mã giao dịch của Pay2S — dùng chống xử lý trùng" }
@@ -368,6 +406,7 @@ paths:
   /admin/payment-gateways/pay2s:
     get:
       tags: [Cấu hình cổng – Quản trị]
+      operationId: getPay2sGateway
       summary: Xem cấu hình Pay2S (kèm cổng đang chọn và tài khoản 365)
       description: |
         Chỉ **Super Admin**. Trả mọi cấu hình Pay2S; khoá bí mật chỉ báo `configured`. Cờ cần xem khi chuyển cổng: `default_gateway.value`, `collecting_via_pay2s`, `platform_account`.
@@ -402,9 +441,10 @@ paths:
                     webhook_token: { configured: true }
                   accounts: { total: 3, active: 3, missing_webhook_token: 0 }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403": { $ref: "#/components/responses/ForbiddenGateway" }
     put:
       tags: [Cấu hình cổng – Quản trị]
+      operationId: savePay2sGateway
       summary: Lưu cấu hình Pay2S — chọn cổng PayOS/Pay2S và tài khoản 365
       description: |
         Chỉ **Super Admin**. Cập nhật từng phần (trường không gửi = giữ nguyên).
@@ -442,13 +482,14 @@ paths:
                   data: { $ref: "#/components/schemas/Pay2SGatewayStatus" }
                   generated_webhook_secret: { type: string, nullable: true, description: "Luôn null với Pay2S (chỉ SePay có)" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403": { $ref: "#/components/responses/ForbiddenGateway" }
         "422": { $ref: "#/components/responses/ValidationError" }
   /admin/payment-gateways/pay2s/test-connection:
     post:
       tags: [Cấu hình cổng – Quản trị]
+      operationId: testPay2sConnection
       summary: Thử kết nối API Pay2S bằng API Token đang dùng
-      description: Chỉ **Super Admin**. Giới hạn 10 lần/phút. Kiểm tra token có hợp lệ không (token dùng để kéo giao dịch bù). `ok = false` kèm lý do tiếng Việt khi sai/hết hạn/bị giới hạn.
+      description: Chỉ **Super Admin**. Giới hạn 10 lần/phút. Kiểm tra token có hợp lệ không (token dùng để kéo giao dịch bù). `ok = false` kèm lý do tiếng Việt khi chưa nhập token ("Chưa nhập API Token Pay2S."), token sai/bị thu hồi, bị giới hạn 60 lần/phút của Pay2S hoặc không kết nối được.
       security: [{ bearerAuth: [] }]
       responses:
         "200":
@@ -461,11 +502,12 @@ paths:
                   ok: { type: boolean }
                   message: { type: string, example: Kết nối API Pay2S thành công. }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403": { $ref: "#/components/responses/ForbiddenGateway" }
   # ───────────────────────────── Mã thu tiền ─────────────────────────────
   /admin/payment-collections:
     get:
       tags: [Mã thu tiền – Quản trị]
+      operationId: listPaymentCollections
       summary: Danh sách mã thu tiền
       description: Chỉ **Super Admin**. `available = false` nghĩa là chưa bật Pay2S hoặc chưa khai báo tài khoản ngân hàng 365 — chưa tạo được mã mới (danh sách cũ vẫn xem được).
       security: [{ bearerAuth: [] }]
@@ -485,12 +527,14 @@ paths:
                   meta: { $ref: "#/components/schemas/PaginationMeta" }
                   available: { type: boolean }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403": { $ref: "#/components/responses/ForbiddenCollection" }
+        "422": { $ref: "#/components/responses/ValidationError" }
     post:
       tags: [Mã thu tiền – Quản trị]
+      operationId: createPaymentCollection
       summary: Tạo mã thu tiền
       description: |
-        Chỉ **Super Admin**. Hệ thống sinh mã `TTxxxxxx`, chuỗi QR VietQR và `checkout_url` (trang QR công khai) để gửi khách.
+        Chỉ **Super Admin**. Giới hạn 30 lần/phút. Hệ thống sinh mã `TTxxxxxx`, chuỗi QR VietQR và `checkout_url` (trang QR công khai) để gửi khách.
         - Tiền vào **tài khoản Pay2S của 365**. Không phụ thuộc đang chọn cổng PayOS hay Pay2S, nhưng cần Pay2S BẬT và đã khai báo tài khoản 365 (nếu không → 422).
         - Tài khoản ngân hàng được **chụp lại lúc tạo**: đổi tài khoản 365 về sau không làm đổi QR của mã đã tạo.
         - Khách chuyển **đúng mã** và **đủ (hoặc dư)** số tiền → `status = paid` tự động. Thiếu tiền → không ghi nhận, giao dịch `rejected` để đối soát.
@@ -520,18 +564,19 @@ paths:
                   message: { type: string, example: Đã tạo mã thu tiền. }
                   data: { $ref: "#/components/schemas/PaymentCollection" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403": { $ref: "#/components/responses/ForbiddenCollection" }
         "422":
-          description: Sai số tiền, hoặc chưa bật Pay2S / chưa khai báo tài khoản ngân hàng 365
+          description: Dữ liệu sai (số tiền ngoài khoảng, trường quá dài...), hoặc chưa bật Pay2S / chưa khai báo tài khoản ngân hàng 365 (lỗi gắn vào trường amount, `message` là chính câu lỗi đầu tiên)
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
               example:
-                message: The given data was invalid.
+                message: Chưa bật Pay2S hoặc chưa khai báo tài khoản ngân hàng của 365home (CMS → Pay2S — cấu hình chung).
                 errors: { amount: ["Chưa bật Pay2S hoặc chưa khai báo tài khoản ngân hàng của 365home (CMS → Pay2S — cấu hình chung)."] }
   /admin/payment-collections/{id}:
     get:
       tags: [Mã thu tiền – Quản trị]
+      operationId: getPaymentCollection
       summary: Chi tiết một mã thu tiền
       description: Chỉ **Super Admin**.
       security: [{ bearerAuth: [] }]
@@ -547,15 +592,16 @@ paths:
                 properties:
                   data: { $ref: "#/components/schemas/PaymentCollection" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403": { $ref: "#/components/responses/ForbiddenCollection" }
         "404": { $ref: "#/components/responses/NotFound" }
   /admin/payment-collections/{id}/cancel:
     post:
       tags: [Mã thu tiền – Quản trị]
+      operationId: cancelPaymentCollection
       summary: Huỷ mã thu tiền chưa thanh toán
       description: |
         Chỉ **Super Admin**. Trang QR chuyển sang `closed`. Nếu khách vẫn chuyển khoản vào mã đã huỷ, giao dịch bị ghi `rejected` (lý do "đã bị huỷ nhưng vẫn nhận được tiền") để hoàn tiền thủ công.
-        Mã đã thanh toán thì không huỷ được (422).
+        Mã đã thanh toán thì không huỷ được (422). Huỷ lại mã đã huỷ vẫn trả 200.
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: integer } }
@@ -570,27 +616,28 @@ paths:
                   message: { type: string, example: Đã huỷ mã thu tiền. }
                   data: { $ref: "#/components/schemas/PaymentCollection" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403": { $ref: "#/components/responses/ForbiddenCollection" }
         "404": { $ref: "#/components/responses/NotFound" }
         "422":
           description: Khoản đã thanh toán, không huỷ được
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ValidationError" }
-              example: { message: The given data was invalid., errors: { status: ["Khoản này đã được thanh toán, không huỷ được."] } }
+              example: { message: "Khoản này đã được thanh toán, không huỷ được.", errors: { status: ["Khoản này đã được thanh toán, không huỷ được."] } }
   # ───────────────────────────── Đối soát giao dịch ─────────────────────────────
   /admin/sepay-transactions:
     get:
       tags: [Đối soát giao dịch – Quản trị]
+      operationId: listGatewayTransactions
       summary: Nhật ký giao dịch tiền vào (SePay / Pay2S)
       description: |
         Chỉ **Super Admin**; cùng dữ liệu với CMS → Giao dịch SePay / Pay2S. Dùng để đối soát khoản bị từ chối.
         Trạng thái: `processed` đã xác nhận · `rejected` **tiền đã vào nhưng khoản chưa ghi nhận** (thiếu tiền, chuyển trùng, khoản đã huỷ/đóng, sai tài khoản...; xem `failure_reason`) — cần hoàn tiền/xử lý tay · `failed` lỗi xử lý nội bộ (Pay2S sẽ gửi lại) · `received` đang xử lý.
-        Với khoản 365 thu hộ, `payment_code` là mã khoản (SB/KQ/DS/XE/MH/TT...) và `order_code` là null.
+        Với khoản 365 thu hộ, `payment_code` là mã khoản (SB/KQ/DS/XE/TT, riêng MiniHouse là 9 chữ số không kèm tiền tố MH), còn `order_code`, `order_id`, `partner` và `account_number` đều là null (giao dịch không gắn tài khoản đối tác).
         Phản hồi là dạng phân trang chuẩn (data, current_page, last_page, per_page, total...).
       security: [{ bearerAuth: [] }]
       parameters:
-        - { name: provider, in: query, schema: { type: string, enum: [sepay, pay2s] } }
+        - { name: provider, in: query, schema: { type: string, enum: [sepay, pay2s, manual] } }
         - { name: status, in: query, schema: { type: string, enum: [processed, rejected, failed, received] } }
         - { name: partner_id, in: query, schema: { type: string } }
         - { name: q, in: query, schema: { type: string, maxLength: 100 }, description: "Mã thanh toán hoặc mã tham chiếu ngân hàng" }
@@ -629,17 +676,19 @@ paths:
                         status: { type: string, enum: [processed, rejected, failed, received] }
                         status_label: { type: string, example: Bị từ chối }
                         failure_reason: { type: string, nullable: true, example: "Thiếu tiền bảng đối soát DS2611-AB12C: cần 2000000, nhận 1500000 — chưa ghi nhận, xử lý thủ công." }
+                        match: { type: string, enum: [amount_time, manual], nullable: true, description: "Cách khớp với đơn: null = theo mã trong nội dung; amount_time = tự khớp theo số tiền + thời gian (khách ghi sai nội dung); manual = admin gán tay" }
                         created_at: { type: string, format: date-time }
                   current_page: { type: integer }
                   last_page: { type: integer }
                   per_page: { type: integer }
                   total: { type: integer }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403": { $ref: "#/components/responses/ForbiddenTransactions" }
         "422": { $ref: "#/components/responses/ValidationError" }
   /admin/sepay-transactions/{transaction}:
     get:
       tags: [Đối soát giao dịch – Quản trị]
+      operationId: getGatewayTransaction
       summary: Chi tiết một giao dịch (kèm dữ liệu gốc Pay2S gửi về)
       description: Chỉ **Super Admin**. Như một dòng của danh sách, thêm trường `payload` (dữ liệu gốc của cổng, có thêm `platform_kind` với khoản 365 thu hộ).
       security: [{ bearerAuth: [] }]
@@ -659,16 +708,91 @@ paths:
                     properties:
                       payload: { type: object, additionalProperties: true }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403": { $ref: "#/components/responses/ForbiddenTransactions" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /admin/sepay-transactions/{transaction}/candidates:
+    get:
+      tags: [Đối soát giao dịch – Quản trị]
+      operationId: getGatewayTransactionCandidates
+      summary: Các yêu cầu có thể gán cho giao dịch (khách ghi sai nội dung chuyển khoản)
+      description: |
+        Chỉ **Super Admin**. Dành cho giao dịch `rejected` chưa gắn đơn (`order_id = null`) — thường do nội dung chuyển khoản **không có mã thanh toán**; lý do ở `failure_reason` nêu các đơn cùng số tiền.
+        Trả các yêu cầu thanh toán **đang chờ, còn hạn, cùng tài khoản nhận và cùng số tiền**. Danh sách rỗng = không gán được; đơn đã hết hạn/huỷ phải xác nhận thủ công ở màn sửa đơn.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: transaction, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        link_id: { type: integer, example: 40 }
+                        payment_code: { type: string, example: DH45837612 }
+                        amount: { type: integer, example: 308750 }
+                        expires_at: { type: string, format: date-time, nullable: true }
+                        order_id: { type: integer }
+                        order_code: { type: string, nullable: true, example: "433573" }
+                        buyer_name: { type: string, nullable: true }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/ForbiddenTransactions" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /admin/sepay-transactions/{transaction}/assign:
+    post:
+      tags: [Đối soát giao dịch – Quản trị]
+      operationId: assignGatewayTransaction
+      summary: Gán giao dịch vào yêu cầu thanh toán và xác nhận đơn
+      description: |
+        Chỉ **Super Admin**. Xác nhận đơn như khi tiền về đúng mã: yêu cầu thành `paid`, giao dịch thành `processed` với `match = manual`. Mọi kiểm tra trạng thái đơn chạy lại trong khoá;
+        không hợp lệ (yêu cầu không nằm trong `/candidates`, giao dịch đã xử lý, đơn không còn nhận thanh toán) → **422**, giao dịch giữ nguyên `rejected`. Giới hạn 20 lần/phút.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: transaction, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [link_id]
+              properties:
+                link_id: { type: integer, example: 40, description: "link_id lấy từ /candidates" }
+      responses:
+        "200":
+          description: Đã gán và xác nhận đơn
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string, example: Đã gán giao dịch và xác nhận đơn. }
+                  data: { type: object, description: "Dòng giao dịch như trong danh sách (status = processed, match = manual, order_code đã có)" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/ForbiddenTransactions" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422":
+          description: Không gán được (lý do ở message)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
   # ───────────────────────────── Khoản 365 thu hộ ─────────────────────────────
   /admin/subscription/checkout:
     post:
       tags: [Khoản 365 thu hộ]
+      operationId: checkoutSubscription
       summary: MiniHouse chọn gói và tạo yêu cầu thanh toán phí gói (mã SB)
       description: |
-        Dành cho **chủ đối tác MiniHouse** đăng nhập app quản trị. Homestay không dùng gói → 422.
-        Qua Pay2S: `data.payment` có `qr_code` VietQR, `checkout_url` (trang QR), `account.content` = mã `SBxxxxxx` — khách chuyển đúng mã; hệ thống **tự gia hạn** khi nhận đủ tiền. Hạn thanh toán 24 giờ.
+        Dành cho **tài khoản đối tác MiniHouse** đăng nhập app quản trị. Tài khoản không thuộc đối tác nào → 403; tài khoản Homestay không dùng gói → 422.
+        Qua Pay2S: `data.payment` có `qr_code` VietQR, `checkout_url` (trang QR), `account.content` = mã `SBxxxxxx` — khách chuyển đúng mã; hệ thống **tự gia hạn** khi nhận đủ tiền. Hạn thanh toán mặc định 24 giờ (cấu hình `subscription.payment_link_hours`).
+        Bấm lại nhiều lần không sinh thêm giao dịch: nếu đã có giao dịch chờ cùng gói + cùng số kỳ còn hiệu lực thì trả lại giao dịch đó. Tối đa 6 giao dịch mới mỗi giờ (cấu hình), vượt thì 422 ("Bạn thao tác quá nhiều lần...").
+        Lỗi 422 khác: `plan_id` không tồn tại hoặc không áp dụng cho loại đối tác; `periods` không thuộc 1/3/6/9/12; số tiền dưới 2.000đ.
         Gói chưa có phí cố định (`source = request`): không có QR, công ty sẽ liên hệ báo số tiền; message trả về nêu rõ.
       security: [{ bearerAuth: [] }]
       requestBody:
@@ -692,17 +816,27 @@ paths:
                   message: { type: string, example: "Đã tạo yêu cầu thanh toán. Quét QR/mở link để thanh toán; hệ thống tự gia hạn khi nhận được tiền." }
                   data: { $ref: "#/components/schemas/SubscriptionPayment" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { description: Tài khoản không thuộc đối tác nào }
-        "422": { $ref: "#/components/responses/ValidationError" }
+        "403":
+          description: Tài khoản không thuộc đối tác nào
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { message: "Tài khoản không thuộc đối tác nào." }
+        "422":
+          description: Dữ liệu sai, vượt giới hạn tạo giao dịch, hoặc tài khoản Homestay (`message` = "Tài khoản Homestay không cần đăng ký gói dịch vụ.")
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
   /admin/subscription/payments:
     get:
       tags: [Khoản 365 thu hộ]
+      operationId: listSubscriptionPayments
       summary: Lịch sử thanh toán gói của đối tác (để theo dõi sau khi quét QR)
-      description: Chủ đối tác MiniHouse. Khoản `pending` có khối `payment`; khi tiền về, `status` chuyển `paid`.
+      description: Tài khoản đối tác MiniHouse. Khoản `pending` có khối `payment`; khi tiền về, `status` chuyển `paid`. Tài khoản không thuộc đối tác nào nhận danh sách rỗng.
       security: [{ bearerAuth: [] }]
       parameters:
-        - { name: status, in: query, schema: { type: string } }
-        - { name: per_page, in: query, schema: { type: integer, default: 20, maximum: 100 } }
+        - { name: status, in: query, schema: { type: string, enum: [pending, paid, expired, cancelled] } }
+        - { name: per_page, in: query, schema: { type: integer, default: 20, maximum: 100 }, description: "Giá trị lớn hơn 100 được cắt về 100" }
       responses:
         "200":
           description: OK
@@ -718,7 +852,9 @@ paths:
   /admin/subscription/payments/{id}:
     get:
       tags: [Khoản 365 thu hộ]
+      operationId: getSubscriptionPayment
       summary: Chi tiết một giao dịch gói (app hỏi trạng thái)
+      description: Tài khoản đối tác MiniHouse; chỉ xem được giao dịch của chính đối tác mình.
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: integer } }
@@ -732,14 +868,21 @@ paths:
                 properties:
                   data: { $ref: "#/components/schemas/SubscriptionPayment" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "404": { $ref: "#/components/responses/NotFound" }
+        "404":
+          description: Không có giao dịch này của đối tác đang đăng nhập
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { message: "Không tìm thấy giao dịch." }
   /admin/partners/{partner}/escrow/deposit-link:
     post:
       tags: [Khoản 365 thu hộ]
+      operationId: createEscrowDepositLink
       summary: Tạo yêu cầu nạp ký quỹ (mã KQ)
       description: |
-        **Chủ đối tác** (hoặc Super Admin). Giới hạn 10 lần/phút. Không áp dụng cho đối tác hệ thống / MiniHouse (404).
-        Qua Pay2S: tiền vào tài khoản 365, nội dung = `transaction_code` (KQxxxxxx). Khi nhận đủ, số dư ký quỹ được cộng **theo số tiền thực nhận**. Hạn 24 giờ. Nếu chưa tạo được mã thanh toán, `message` hướng dẫn chuyển khoản tay và báo 365 xác nhận.
+        **Chủ đối tác** (hoặc Super Admin; người dùng khác cần quyền `update_partner`). Giới hạn 10 lần/phút. Không áp dụng cho đối tác hệ thống / MiniHouse (404). Tài khoản thuộc đối tác khác → 403.
+        Qua Pay2S: tiền vào tài khoản 365, nội dung = `transaction_code` (KQxxxxxx). Khi nhận đủ, số dư ký quỹ được cộng **theo số tiền thực nhận**. Hạn mặc định 24 giờ (cấu hình `escrow.deposit_link_hours`). Nếu chưa tạo được mã thanh toán (cũng trả 201), `message` là "Chưa tạo được mã thanh toán — chuyển khoản với nội dung là mã giao dịch rồi báo 365home xác nhận."
+        Mỗi lần gọi tạo một yêu cầu mới (không dùng lại yêu cầu cũ).
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: partner, in: path, required: true, schema: { type: string }, description: "ID đối tác" }
@@ -751,7 +894,7 @@ paths:
               type: object
               required: [amount]
               properties:
-                amount: { type: integer, minimum: 100000, maximum: 100000000000, example: 1000000, description: "Tối thiểu theo cấu hình ký quỹ (mặc định 100.000đ)" }
+                amount: { type: integer, minimum: 100000, maximum: 100000000000, example: 1000000, description: "Tối thiểu theo cấu hình ký quỹ (mặc định 100.000đ; dưới mức này 422 với thông báo \"Số tiền nạp tối thiểu ...đ.\")" }
       responses:
         "201":
           description: Đã tạo
@@ -778,14 +921,15 @@ paths:
                     expired_at: "2026-11-28T10:00:00+07:00"
                     account: { bank_bin: "970436", account_number: "0123456789", account_name: CONG TY 365HOME, content: KQAB12CD }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403": { $ref: "#/components/responses/ForbiddenEscrow" }
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/ValidationError" }
   /admin/partners/{partner}/escrow/deposits:
     get:
       tags: [Khoản 365 thu hộ]
+      operationId: listEscrowDeposits
       summary: Các yêu cầu nạp ký quỹ (để theo dõi sau khi quét QR)
-      description: Chủ đối tác hoặc Super Admin. Dạng phân trang chuẩn. `status` chuyển `paid` khi tiền về.
+      description: Chủ đối tác hoặc Super Admin (tài khoản đối tác khác → 403; đối tác hệ thống / MiniHouse → 404). Dạng phân trang chuẩn của Laravel (ngoài các trường dưới đây còn có `links`, `first_page_url`...). `status` chuyển `paid` khi tiền về.
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: partner, in: path, required: true, schema: { type: string } }
@@ -809,9 +953,10 @@ paths:
   /admin/partners/{partner}/settlements/{settlement}/payment-link:
     post:
       tags: [Khoản 365 thu hộ]
+      operationId: createSettlementPaymentLink
       summary: Tạo / lấy mã thanh toán nộp hoa hồng đối soát (mã DS)
       description: |
-        **Chủ đối tác** (hoặc Super Admin). Giới hạn 10 lần/phút. Chỉ bảng đối soát **đã gửi** hoặc **đang khiếu nại** và có khoản đối tác phải nộp (`net_amount > 0`); khác → 422.
+        **Chủ đối tác** (hoặc Super Admin; người dùng khác cần quyền `update_partner`). Giới hạn 10 lần/phút. Chỉ bảng đối soát **đã gửi** hoặc **đang khiếu nại** và có khoản đối tác phải nộp (`net_amount > 0`); khác → 422 "Bảng đối soát này không có khoản đối tác phải nộp." Không phải Super Admin thì không thấy bảng nháp (404). Đối tác hệ thống / MiniHouse → 404.
         Còn mã chưa hết hạn thì trả lại mã đó, hết hạn thì tạo mới. Qua Pay2S: nội dung = mã bảng `DSyymm-XXXXX` (khách có thể ghi không có dấu `-`). Nhận **≥** số phải nộp thì bảng chuyển "đã thanh toán"; thiếu thì không ghi nhận.
         Kết quả nằm ở `data.payment` (khối phẳng, xem SettlementPayment); `payment = null` nghĩa là chưa tạo được mã.
       security: [{ bearerAuth: [] }]
@@ -835,12 +980,18 @@ paths:
                       net_amount: { type: integer }
                       payment: { allOf: [{ $ref: "#/components/schemas/SettlementPayment" }], nullable: true }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403": { $ref: "#/components/responses/ForbiddenSettlement" }
         "404": { $ref: "#/components/responses/NotFound" }
-        "422": { description: Bảng đối soát không có khoản phải nộp / chưa ở trạng thái cho phép thanh toán }
+        "422":
+          description: Bảng đối soát không có khoản phải nộp / chưa ở trạng thái cho phép thanh toán
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { message: "Bảng đối soát này không có khoản đối tác phải nộp." }
   /vehicle-rental-bookings/{code}/payment:
     post:
       tags: [Khoản 365 thu hộ]
+      operationId: payVehicleRentalBooking
       summary: Lấy lại / tạo lại QR cho đơn thuê xe chờ thanh toán (mã XE)
       description: |
         **Khách đã đăng nhập** (chủ đơn). Giới hạn 10 lần/phút. Cũng là điều hệ thống làm ngay sau `POST /vehicle-rental-bookings` (tạo đơn): nếu tạo link lỗi thì đơn vẫn được tạo và phản hồi có `payment_error`; khách gọi endpoint này để lấy lại QR.
@@ -868,22 +1019,23 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
         "422":
-          description: Đơn không ở trạng thái chờ thanh toán, đã hết hạn giữ chỗ, hoặc không tạo được mã thanh toán
+          description: Đơn không ở trạng thái chờ thanh toán ("Đơn không ở trạng thái chờ thanh toán."), đã hết hạn giữ chỗ, hoặc không tạo được mã thanh toán (ví dụ "Số tiền thanh toán không hợp lệ.", "Chưa cấu hình cổng thanh toán.")
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
-              example: { message: Đơn đã hết hạn giữ chỗ, vui lòng đặt lại. }
+              example: { message: "Đơn đã hết hạn giữ chỗ, vui lòng đặt lại." }
   # ───────────────────────────── MiniHouse ─────────────────────────────
   /admin/minihouse/invoices/{id}/qr:
     post:
       tags: [MiniHouse]
+      operationId: createMinihouseInvoiceQr
       summary: Nhân viên / chủ toà tạo QR thu tiền hoá đơn (mã MH)
       description: |
-        Cần quyền `update_invoices` và toà trong phạm vi được quản lý. QR luôn cho đúng **tổng còn nợ** (gồm cả nợ các tháng trước, chia lại cho các hoá đơn khi ghi nhận).
+        Cần quyền `update_invoices` và toà trong phạm vi được quản lý (thiếu quyền → 403, hoá đơn không có hoặc ngoài phạm vi → 404). QR luôn cho đúng **tổng còn nợ** (gồm cả nợ các tháng trước, chia lại cho các hoá đơn khi ghi nhận).
         Cách chọn tài khoản nhận tiền:
-        1. Toà chọn **`pay2s`** (và đủ owner_bank_* + pay2s_webhook_token) → tiền vào **tài khoản ngân hàng chủ toà**.
-        2. Toà **không có kênh riêng** và 365 đang thu qua Pay2S (`collecting_via_pay2s = true`) → tiền vào tài khoản 365.
-        3. Toà chọn **PayOS riêng** → giữ PayOS cho tới khi đổi sang `pay2s`.
+        1. Toà chọn **`pay2s`** (và đủ owner_bank_bin + owner_bank_account_number + pay2s_webhook_token) → tiền vào **tài khoản ngân hàng chủ toà**.
+        2. Toà chọn **PayOS riêng** và đã đủ khoá PayOS riêng → giữ PayOS cho tới khi đổi sang `pay2s`.
+        3. Các trường hợp còn lại (toà không có kênh riêng, hoặc kênh riêng chưa đủ thông tin, hoặc chọn VietQR/MoMo/VNPay) mà 365 đang thu qua Pay2S (`collecting_via_pay2s = true`) → tiền vào tài khoản 365. Nếu 365 không thu qua Pay2S thì dùng PayOS chung (422 khi chưa cấu hình PayOS).
         Nội dung chuyển khoản = `MH` + mã 9 chữ số của hoá đơn; giữ nguyên mã đang có để QR khách đã quét dở vẫn khớp. Số tiền phải khớp (lệch không quá 1đ), tiền vào sai tài khoản của toà thì bị `rejected`.
         Hạn QR cố định theo cấu hình dịch vụ (phút).
       security: [{ bearerAuth: [] }]
@@ -899,20 +1051,32 @@ paths:
                 properties:
                   data: { $ref: "#/components/schemas/MiniHouseInvoiceQr" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "422":
-          description: Hoá đơn đã thanh toán đủ, hoặc chưa cấu hình tài khoản Pay2S / PayOS
+        "403":
+          description: Thiếu quyền update_invoices
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
-              example: { message: Hoá đơn đã thanh toán đủ, không cần tạo mã QR. }
+              example: { message: "Không có quyền tạo mã QR thanh toán." }
+        "404":
+          description: Không có hoá đơn hoặc ngoài phạm vi toà được quản lý
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { message: "Không tìm thấy hoá đơn." }
+        "422":
+          description: Hoá đơn đã thanh toán đủ, hoặc chưa cấu hình tài khoản Pay2S / PayOS (mọi lỗi khi tạo QR đều trả 422 với message của lỗi)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { message: "Hoá đơn đã thanh toán đủ, không cần tạo mã QR." }
   /minihouse/portal/invoices/{invoice}/pay:
     post:
       tags: [MiniHouse]
+      operationId: payMinihousePortalInvoice
       summary: Khách thuê bấm thanh toán hoá đơn (cổng thuê MiniHouse)
       description: |
-        **Khách thuê đã đăng nhập** (token Tenant, khác token admin). Cùng logic chọn tài khoản như tạo QR ở trên (pay2s của toà / tài khoản 365 / PayOS).
+        **Khách thuê đã đăng nhập** (token Tenant, khác token admin). Chọn kênh theo cách thu đang hiệu lực của toà: PayOS riêng hoặc Pay2S riêng → tạo QR như API nhân viên ở trên (Pay2S riêng: tiền vào tài khoản chủ toà); MoMo, VNPay, VietQR → trả dạng chuẩn hoá của kênh đó (nhãn nút tương ứng). **Toà không có kênh riêng đang hiệu lực thì trả 422 — portal không rơi về tài khoản 365.**
+        Hoá đơn của khách khác → 403; hoá đơn chưa sẵn sàng cho khách xem hoặc không có → 404.
         Phản hồi chuẩn hoá: `qr_image` (ảnh QR data URI), `open_url` (trang QR công khai khi qua Pay2S; trang PayOS khi qua PayOS), `amount`, `expired_at`. **`open_label` luôn là "Mở trang thanh toán PayOS" kể cả khi qua Pay2S — app tự đặt nhãn của mình.**
         409 nếu hoá đơn đã thanh toán đủ; 422 nếu chủ nhà chưa cấu hình thanh toán trực tuyến cho toà.
       security: [{ bearerAuth: [] }]
@@ -935,16 +1099,28 @@ paths:
                       amount: { type: number, example: 3000000 }
                       expired_at: { type: string, format: date-time }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: Hoá đơn không thuộc khách thuê này }
         "404": { $ref: "#/components/responses/NotFound" }
-        "409": { description: Hoá đơn đã được thanh toán đủ }
-        "422": { description: Chủ nhà chưa cấu hình thanh toán trực tuyến }
+        "409":
+          description: Hoá đơn đã được thanh toán đủ
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { message: "Hoá đơn này đã được thanh toán đủ." }
+        "422":
+          description: Toà chưa có kênh thanh toán trực tuyến hiệu lực, hoặc lỗi khi tạo QR (message của lỗi)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { message: "Chủ nhà chưa cấu hình thanh toán trực tuyến cho toà nhà này — vui lòng liên hệ trực tiếp để thanh toán." }
   /admin/minihouse/buildings:
     post:
       tags: [MiniHouse]
+      operationId: createMinihouseBuilding
       summary: Tạo toà nhà — thêm lựa chọn thanh toán Pay2S riêng
       description: |
-        Cần quyền `create_buildings`. Chỉ ghi các trường liên quan Pay2S; các trường khác của toà (tên, địa chỉ, giá điện nước, chủ toà...) giữ nguyên như API cũ.
-        Phản hồi có `pay2s_configured` (true khi đủ ngân hàng chủ toà + token webhook). **Token không bao giờ trả ra.** `PUT /admin/minihouse/buildings/{id}` nhận cùng các trường.
+        Cần quyền `create_buildings` (thiếu quyền → 403). API còn nhận các trường khác của toà (địa chỉ, giá điện nước, chủ toà, PayOS/MoMo/VNPay riêng...) như trước; tài liệu này chỉ mô tả các trường liên quan Pay2S. Chỉ `name` là bắt buộc; riêng **Super Admin** phải gửi thêm `partner_id` (UUID của một đối tác MiniHouse), tài khoản thường thì `partner_id` bị bỏ qua và toà gắn với đối tác của chính tài khoản đó.
+        Phản hồi là toàn bộ chi tiết toà, trong đó có `pay2s_configured` (true khi đủ owner_bank_bin + owner_bank_account_number + token webhook). `owner_bank_name` do hệ thống tự suy từ `owner_bank_bin`, không gửi được. **Token không bao giờ trả ra.** `PUT /admin/minihouse/buildings/{id}` nhận cùng các trường.
         Để toà thu qua Pay2S riêng: `payment_method = pay2s` + `owner_bank_bin` + `owner_bank_account_number` (+ `owner_bank_account_holder`) + `pay2s_webhook_token`. Tạo webhook "Nhận tiền" cho tài khoản chủ toà ở my.pay2s.vn trỏ về `https://365home.vn/api/webhook/pay2s` để lấy token.
       security: [{ bearerAuth: [] }]
       requestBody:
@@ -958,6 +1134,7 @@ paths:
                   required: [name]
                   properties:
                     name: { type: string, maxLength: 255, example: Toa nha A }
+                    partner_id: { type: string, format: uuid, description: "Chỉ Super Admin: bắt buộc, phải là đối tác MiniHouse (bỏ qua với tài khoản thường)" }
             example:
               name: Toa nha A
               payment_method: pay2s
@@ -985,14 +1162,20 @@ paths:
                       pay2s_configured: { type: boolean }
                   notice: { type: string, description: "Chỉ có khi tài khoản tạo không phải Super Admin (cần admin gán quản lý toà)" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403":
+          description: Thiếu quyền create_buildings
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { message: "Không có quyền tạo toà nhà." }
         "422": { $ref: "#/components/responses/ValidationError" }
   /admin/minihouse/buildings/{id}:
     put:
       tags: [MiniHouse]
+      operationId: updateMinihouseBuilding
       summary: Sửa toà nhà — đổi qua lại PayOS ⇄ Pay2S
       description: |
-        Cần quyền `update_buildings`. Gửi các trường như `POST /admin/minihouse/buildings` (đều tuỳ chọn khi sửa). Đổi `payment_method` qua lại `payos` ⇄ `pay2s` bất cứ lúc nào; QR đã tạo trước đó vẫn nhận tiền ở kênh cũ.
+        Cần quyền `update_buildings` và toà trong phạm vi được quản lý — thiếu quyền hoặc ngoài phạm vi đều trả 404. Gửi các trường như `POST /admin/minihouse/buildings` (đều tuỳ chọn khi sửa; nếu gửi `name` thì không được rỗng). Đổi `payment_method` qua lại `payos` ⇄ `pay2s` bất cứ lúc nào; QR đã tạo trước đó vẫn nhận tiền ở kênh cũ.
         `pay2s_webhook_token` để trống/không gửi = giữ token cũ. Cũng nhận `PATCH`.
       security: [{ bearerAuth: [] }]
       parameters:
@@ -1018,7 +1201,12 @@ paths:
                       payment_method: { type: string, nullable: true }
                       pay2s_configured: { type: boolean }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "404": { description: Không tìm thấy toà nhà hoặc không có quyền }
+        "404":
+          description: Không tìm thấy toà nhà, ngoài phạm vi quản lý hoặc thiếu quyền
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { message: "Không tìm thấy toà nhà." }
         "422": { $ref: "#/components/responses/ValidationError" }
   # ───────────────────────────── Trang QR công khai (gốc, không /api) ─────────────────────────────
   /thanh-toan-chuyen-khoan/{kind}/{code}:
@@ -1027,6 +1215,7 @@ paths:
         description: Gốc website (KHÔNG có /api)
     get:
       tags: [Trang QR công khai]
+      operationId: showTransferQrPage
       summary: Trang QR chuyển khoản của khoản 365 thu hộ (trang web HTML)
       description: |
         Là `checkout_url` của gói dịch vụ, ký quỹ, đối soát, thuê xe, hoá đơn MiniHouse và mã thu tiền khi qua Pay2S. Hiện ảnh QR, ngân hàng, số tài khoản, số tiền, nội dung, hạn; tự hỏi trạng thái và báo "Thanh toán thành công". Mở bằng webview/trình duyệt.
@@ -1056,6 +1245,7 @@ paths:
         description: Gốc website (KHÔNG có /api)
     get:
       tags: [Trang QR công khai]
+      operationId: getTransferStatus
       summary: Hỏi trạng thái khoản (app/web hỏi mỗi 3–5 giây)
       description: Công khai, không cần đăng nhập. Giới hạn 120 lượt/phút/IP. Hệ thống chỉ đọc trạng thái đã ghi nhận qua webhook (không tự kéo giao dịch ở endpoint này).
       parameters:
@@ -1085,6 +1275,7 @@ paths:
   /webhook/pay2s:
     post:
       tags: [Webhook]
+      operationId: receivePay2sWebhook
       summary: Webhook biến động số dư của Pay2S
       description: |
         **Pay2S gọi**, không phải app. Địa chỉ đăng ký ở my.pay2s.vn → Webhooks: `https://365home.vn/api/webhook/pay2s` (cũng còn đường dẫn cũ `/webhook/pay2s` ở gốc website). Mỗi tài khoản ngân hàng có một token riêng.
@@ -1132,8 +1323,8 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
-              example: { message: Invalid Pay2S token. }
-        "422": { description: Thiếu mảng transactions }
+              example: { message: "Invalid Pay2S token." }
+        "422": { description: "Thiếu mảng transactions (chỉ trường này được kiểm tra; kiểm tra token chạy trước nên token sai luôn là 401)" }
         "500":
           description: Lỗi xử lý nội bộ — Pay2S sẽ gửi lại
           content:

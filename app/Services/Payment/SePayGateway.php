@@ -67,6 +67,17 @@ class SePayGateway extends PayOsGateway
             return ['orderCode' => (int) $orderCode, 'amount' => 0, 'amountPaid' => 0, 'status' => 'PENDING'];
         }
 
+        // Giống PayOS (hỏi thẳng cổng khi app hỏi trạng thái): yêu cầu còn chờ thì hỏi API SePay/Pay2S một lần để đơn được xác nhận ngay cả khi webhook chậm/lỡ.
+        // Cần API Token đã nhập ở CMS; không có token hoặc lỗi mạng thì đọc DB như cũ.
+        if ($link->status === SePayPaymentLink::PENDING && ($link->expires_at === null || $link->expires_at->isFuture())) {
+            try {
+                $this->sePay->pull($link);
+                $link = $link->fresh() ?? $link;
+            } catch (\Throwable) {
+                // Không làm hỏng việc hỏi trạng thái: webhook / lệnh sepay:sync vẫn xác nhận sau.
+            }
+        }
+
         $status = match (true) {
             $link->status === SePayPaymentLink::PAID => 'PAID',
             $link->status === SePayPaymentLink::CANCELLED => 'CANCELLED',
