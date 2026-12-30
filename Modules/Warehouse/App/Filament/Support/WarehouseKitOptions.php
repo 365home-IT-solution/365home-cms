@@ -23,10 +23,13 @@ class WarehouseKitOptions
             return [];
         }
 
+        // super_admin xem tất cả đối tác → mọi chi nhánh; super_admin đang chọn 1 đối tác (nút "Chuyển đổi đối tác" ở
+        // CMS / header X-Partner-Id ở API — User::actAsPartner()) → chỉ chi nhánh của đối tác đó.
         if ($user->isSuperAdmin()) {
             return Category::withoutGlobalScopes()
                 ->where('category_type', 'product')
                 ->whereNull('parent_id')
+                ->when(! $user->seesAllPartners(), fn ($q) => $q->where('partner_id', $user->partner_id))
                 ->pluck('id')
                 ->map(fn ($id) => (int) $id)
                 ->all();
@@ -132,7 +135,7 @@ class WarehouseKitOptions
         $user = auth()->user();
 
         return AdditionService::withoutGlobalScopes()
-            ->when($user instanceof User && ! $user->isSuperAdmin(), fn ($q) => $q->where('partner_id', $user->partner_id))
+            ->when($user instanceof User && ! $user->seesAllPartners(), fn ($q) => $q->where('partner_id', $user->partner_id))
             ->orderBy('name')
             ->get(['id', 'name', 'price', 'is_active'])
             ->mapWithKeys(fn ($service) => [
@@ -151,7 +154,7 @@ class WarehouseKitOptions
         return WarehouseItem::withoutGlobalScopes()
             ->whereNotNull('sku')
             ->where('sku', '!=', '')
-            ->when($user instanceof User && ! $user->isSuperAdmin(), fn ($q) => $q->where('partner_id', $user->partner_id))
+            ->when($user instanceof User && ! $user->seesAllPartners(), fn ($q) => $q->where('partner_id', $user->partner_id))
             ->orderBy('sku')
             ->get(['sku', 'name', 'status'])
             ->sortByDesc('status')
