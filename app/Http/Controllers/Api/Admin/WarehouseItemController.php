@@ -334,8 +334,9 @@ class WarehouseItemController extends Controller
 
     /**
      * POST /api/admin/warehouse/items
-     * "partner_id": BẮT BUỘC nếu gọi bằng tài khoản super_admin (không tự suy ra được đối tác
-     * nào); bỏ qua/không cần với tài khoản đối tác thường (luôn lấy theo chính tài khoản đó).
+     * "partner_id": tài khoản đối tác thường bỏ qua (luôn lấy theo chính tài khoản đó). super_admin có
+     * thể gửi; không gửi thì tự suy ra: đối tác đang chọn (header X-Partner-Id), không có thì đối tác
+     * của chi nhánh "branch_id" — chi nhánh nào cũng thuộc đúng 1 đối tác nên luôn xác định được.
      */
     public function store(Request $request): JsonResponse
     {
@@ -358,16 +359,32 @@ class WarehouseItemController extends Controller
         $requireBranchId = $user->isSuperAdmin() || count($branchIds) > 1;
 
         $data = $request->validate($this->rules(
-            requirePartnerId: $user->isSuperAdmin(),
+            requirePartnerId: false,
             partnerId: $user->isSuperAdmin() ? null : $user->partner_id,
             requireBranchId: $requireBranchId,
             branchIds: $branchIds,
         ));
 
-        $partnerId = $user->isSuperAdmin() ? $data['partner_id'] : $user->partner_id;
         $branchId  = $user->isSuperAdmin()
             ? $data['branch_id']
             : ($data['branch_id'] ?? ($branchIds[0] ?? null));
+        $partnerId = $user->partner_id;
+
+        if ($user->isSuperAdmin()) {
+            // Đối tác của chi nhánh là nguồn đúng nhất — vật tư luôn thuộc đối tác của chi nhánh quản lý nó.
+            $branchPartnerId = \Modules\Category\Entities\Category::withoutGlobalScopes()->whereKey($branchId)->value('partner_id');
+            $chosen = $data['partner_id'] ?? ($user->seesAllPartners() ? null : $user->partner_id);
+
+            if ($chosen && $branchPartnerId && $chosen !== $branchPartnerId) {
+                throw ValidationException::withMessages(['branch_id' => 'Chi nhánh không thuộc đối tác đã chọn.']);
+            }
+
+            $partnerId = $chosen ?: $branchPartnerId;
+
+            if (! $partnerId) {
+                throw ValidationException::withMessages(['branch_id' => 'Chi nhánh chưa gán đối tác — không xác định được đối tác sở hữu vật tư.']);
+            }
+        }
 
         $quantity = $data['quantity'] ?? 0;
 
